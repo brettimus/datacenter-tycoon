@@ -1,3 +1,4 @@
+import {projects,blockResearch,risk} from './research.ts'
 import {catalog,kinds,number,money,date,scenarios,weather,objectives,type State,type Stats,type Building,type Kind,policies,policyBlock,canUpgrade,upgradeCost,refund} from './sim.ts'
 import {events,clients} from './press.ts'
 import {portrait} from './portraits.ts'
@@ -47,7 +48,7 @@ export function hud(s:State,t:Stats,g:Scene,speed:number,audio:boolean){
   ${issue?`<button data-a="status" class="alert">! &nbsp;${issue}</button>`:''}
  </aside>
  <nav class="panel offices">
-   ${['contracts','council','finance'].map((a,i)=>`<button data-a="${a}" aria-label="${['Contracts','Politics','Finances'][i]}">${icon(a)}<span>${['Contracts','Politics','Finances'][i]}</span>${!i&&s.offers.length?`<b>${s.offers.length}</b>`:''}</button>`).join('')}
+   ${['contracts','council','finance','research'].map((a,i)=>`<button data-a="${a}" aria-label="${['Contracts','Politics','Finances','Research'][i]}">${icon(a)}<span>${['Contracts','Politics','Finances','Research'][i]}</span>${!i&&s.offers.length?`<b>${s.offers.length}</b>`:''}</button>`).join('')}
  </nav>
  <div class="panel time">
    <button class="date" data-a="news">${icon('calendar')}<span id="date">${date(s)}</span></button>
@@ -75,8 +76,8 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
  case 'guide':
    return section('Field guide',`<h2>Your first expansion</h2><p>Choose Data hall. Place it on the white diamond by the yellow substation. You can also select your current hall to add a floor.</p>
    <h3>Power</h3><p>Lay lines from the regional tower or any connected substation. Drag to run several poles. Facilities need direct edge contact with a live pole, substation or grid. Buildings do not pass power along.</p>
-   <p>Every substation level handles 20 MW. Your grid allocation and generators supply the power. The smaller of those limits sets your capacity. A shortage slows all halls.</p>
-   <h3>Orders</h3><p>Unbooked GPUs sell automatically. Billionaires pay more, but they sometimes walk away. A missing GPU costs $25 each month. Orders get priority in signing order.</p>
+   <p>Every substation level handles ${s.policies.includes('island')?25:20} MW. Your grid allocation and generators supply the power. The smaller of those limits sets your capacity. A shortage slows all halls.</p>
+   <h3>Orders</h3><p>Unbooked GPUs sell automatically. Billionaires pay more, but they sometimes walk away. A missing GPU costs ${money(t.fine)} each month. Orders get priority in signing order.</p>
    <h3>Votes</h3><p>Build parks and fund the fair to offset noise. Each January a public vote adjusts grid capacity. Keep 60% support to qualify for the county charter.</p>
    <h3>Controls</h3><p>Drag the map or use WASD. Scroll or pinch to zoom. Right-click or press Esc to cancel. Space pauses the clock. Keys 1–9 select building tools. Press G for the grid and H to return home.</p>
    ${btn('mission','View charter',false,'primary')}`)
@@ -92,15 +93,15 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
  case 'contracts':
    return section('Contracts',`${row('GPUs promised',number(t.committed)+' / '+number(t.gpus),t.committed>t.gpus?'bad':'')}
    ${row('Spot market',money(t.price)+' per GPU / month')}
-   ${s.orders.length?'<h3>Under contract</h3>'+s.orders.map((o,i)=>`<article>${row(clients[o.client].company,o.left+' mo left')}${row(number(t.delivery[i])+' / '+number(o.qty)+' GPUs',money(o.rate)+' each',t.delivery[i]<o.qty?'bad':'good')}${row(o.good+' full deliveries',o.risk+'% monthly default risk')}</article>`).join(''):''}
+   ${s.study?row('Lab use • orders take priority',number(t.research)+' GPUs'):''}${s.orders.length?'<h3>Under contract</h3>'+s.orders.map((o,i)=>`<article>${row(clients[o.client].company,o.left+' mo left')}${row(number(t.delivery[i])+' / '+number(o.qty)+' GPUs',money(o.rate)+' each',t.delivery[i]<o.qty?'bad':'good')}${row(o.good+' full deliveries',o.risk+'% monthly default risk')}</article>`).join(''):''}
    <h3>Offers • refresh in ${3-s.month%3} mo</h3>
-   <p class="note">A client may cancel each month. You pay $25 per missing GPU. Serve at least four full months, including the last, for completion credit.</p>
+   <p class="note">A client may cancel each month. You pay ${money(t.fine)} per missing GPU. Serve at least four full months, including the last, for completion credit.</p>
    ${s.offers.length?s.offers.map(o=>{
-    const v=clients[o.client],shortfall=o.qty-t.free
+    const v=clients[o.client],shortfall=o.qty-t.free-t.research
     return `<article><div class="person">${port(o.client)}<div><small>${v.company}</small><h2>${v.name}</h2></div></div>
      <p>“${v.pitch}”</p>${row(number(o.qty)+' GPUs × '+money(o.rate),money(o.rate*o.qty)+' / mo')}
      ${row(o.left+' months',o.risk+'% monthly default risk')}
-     ${btn('sign:'+o.id,shortfall>0?'Overbook by '+number(shortfall)+' GPUs • '+money(shortfall*25)+' / mo penalty':'Sign contract',false,shortfall>0?'warn':'primary')}</article>`
+     ${btn('sign:'+o.id,shortfall>0?'Overbook by '+number(shortfall)+' GPUs • '+money(shortfall*t.fine)+' / mo penalty':'Sign contract',false,shortfall>0?'warn':'primary')}</article>`
    }).join(''):'<p>All offers signed. New offers arrive each quarter.</p>'}`)
  case 'council':
    return section('Politics',`<div class="person">${port(8)}<div><small>County council</small><h2>Mayor Dot Vanderhoof</h2></div></div>
@@ -112,9 +113,23 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
      const block=policyBlock(s,i)
      return `${i===3?'<h3>Federal programs</h3>':i===6?'<h3>County financing</h3>':''}<article><h2>${p.title}</h2><p>${p.body}</p>${btn('enact:'+i,block||(p.cost>0?'Pass • '+money(p.cost):'Issue bond'),!!block,'primary')}</article>`
     }).join('')}`)
+ case 'research':{
+   const current=s.study&&projects[s.study.index]
+   return section('Research lab',`${row('GPUs after orders',number(t.free+t.research))}${row('Cash available',money(s.cash))}
+     <p class="note">Pick one project at a time. Orders come first. If the lab falls short of GPUs, progress stops until the racks are free again.</p>
+     ${current&&s.study?`<article><small>${t.research?'In progress':'Waiting for capacity'}</small><h2>${current.name}</h2>
+       ${meter(s.study.months,current.months)}${row(number(current.units)+' GPUs',s.study.months+' / '+current.months+' months')}
+       <p>${current.effect}</p>${btn('abandon','Cancel without refund')}</article>`:''}
+     ${projects.map((p,i)=>{
+        if(s.study?.index===i)return ''
+        const block=blockResearch(s,i)
+        return `<article><h2>${p.name}</h2><p>${p.effect}</p>
+         ${block==='Complete'?'<b class="good">✓ In service</b>':row(number(p.units)+' GPUs for '+p.months+' mo',money(p.fee))+btn('study:'+i,block||(t.free<p.units?'Fund and wait for capacity':'Begin research'),!!block,'primary')}</article>`
+     }).join('')}`)
+ }
  case 'finance':{
    const bars=s.history.slice(-24),max=Math.max(1,...bars.map(v=>Math.abs(v.net)))
-   return section('Finances',`<h3>Monthly forecast</h3>${row('Contract sales',money(t.sales),'good')}${row('Spot sales • '+number(t.free)+' × '+money(t.price),money(t.spot),'good')}
+   return section('Finances',`<h3>Monthly forecast</h3>${t.heating?row('Heat sales',money(t.heating),'good'):''}${row('Contract sales',money(t.sales),'good')}${row('Spot sales • '+number(t.free)+' × '+money(t.price),money(t.spot),'good')}
    ${row('Electricity',money(-t.power))}${row('Operations and staff',money(-t.upkeep))}${row('Shortfall penalties',money(-t.fines))}${row('Loan interest',money(-t.interest))}
    ${row('Net profit',money(t.net),'total '+financial(t.net))}
    ${bars.length?`<h3>Net profit • last ${bars.length} mo</h3><div class="graph">${bars.map(v=>`<div title="${money(v.net)}" style="height:${Math.max(1,Math.abs(v.net)/max*100)}%;background:${v.net>=0?'#519c6b':'#cc5142'}"></div>`).join('')}</div>`:''}
@@ -127,7 +142,7 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
     ${row('Grid allocation',s.quota+' MW')}${row('Available from utility',t.supply+' MW')}${row('Local generation',t.renewable+' MW')}${row('Battery reserve',t.units('battery')*4+' MW')}
     ${row('Substation limit',t.transformer+' MW')}${row('Load / available',t.load+' / '+t.available+' MW','total '+(t.load>t.available?'bad':'good'))}
     <h3>Hardware</h3>${row('Installed GPUs',number(t.count('hall')?s.buildings.filter(b=>b.kind==='hall').reduce((n,b)=>n+b.level*1000,0):0))}
-    ${row('Cooling capacity',number(t.cooling)+' GPUs')}${row('GPUs online',number(t.gpus))}${row('Disconnected sites',String(t.offline))}
+    ${row('Cooling capacity',number(t.cooling)+' GPUs')}${row('GPUs online',number(t.gpus))}${row('In research',number(t.research))}${row('Disconnected sites',String(t.offline))}
     <p>${t.offline?'Run lines from the grid to the red markers. ':''}${t.load>t.transformer?'Upgrade a substation. ':t.load>t.available?'Build generators or ask the council for more power. ':''}${t.cooling<t.halls*1000?'Add a cooling tower. ':''}${t.committed>t.gpus?'Upgrade a hall to fill your orders. ':''}${t.support<t.limit?'Fund the county fair to restore permits. ':''}</p>
     ${btn('power','Show power grid',false,'primary')}${btn('council','Visit council')}`)
  case 'news':
@@ -137,7 +152,7 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
    if(!selected)return ''
    const b=selected,k=b.kind,cat=catalog[k]
    return section(cat[0],`<div class="person site">${icon(k)}<div><small>Plot ${b.x}, ${b.y}</small><h2>${k==='park'?'Open':t.online(b)?'Connected':'Disconnected'} · Level ${b.level}</h2></div></div>
-    <p>${cat[5]}</p>${row('Monthly upkeep',money(cat[4]*b.level))}${row('Power draw',cat[3]*b.level-(k==='hall'&&s.policies.includes('efficient')?b.level:0)+' MW')}
+    <p>${k==='cooling'?'Cools '+number(t.cooling/Math.max(1,t.units('cooling'))||((s.scenario===1?1000:2000)+(s.policies.includes('liquid')?1000:0)))+' GPUs per level campus-wide.':k==='substation'?'Handles '+(s.policies.includes('island')?25:20)+' MW per level. Connect to the regional grid.':k==='solar'?'Supplies up to '+(s.policies.includes('tracking')?8:6)+' MW per level in sunny months.':cat[5]}</p>${row('Monthly upkeep',money(cat[4]*b.level))}${row('Power draw',cat[3]*b.level-(k==='cooling'&&s.policies.includes('fans')?.5*b.level:0)-(k==='hall'&&s.policies.includes('efficient')?b.level:0)+' MW')}
     ${canUpgrade(b)?btn('upgrade','Upgrade to level '+(b.level+1)+' • '+money(upgradeCost(b)),s.cash<upgradeCost(b),'primary'):''}
     ${k==='grid'?btn('grid','Power report'):btn('remove','Bulldoze • Recover '+money(refund(b)),false,'warn')}`)
  }

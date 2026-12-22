@@ -1,3 +1,4 @@
+import {study} from './research.ts'
 import './style.css'
 import {enableAudio,enableMusic,sfx} from './audio.ts'
 import {Scene,type Coord,type Tool} from './scene.ts'
@@ -158,6 +159,8 @@ function act(cmd:string){
      refresh();show('contracts');sfx('cash')
      dialog.querySelector('.page')!.scrollTop=0
    }break
+   case 'study':if(study(state,n)){refresh();show('research');dialog.querySelector('.page')!.scrollTop=0;sfx('success')}break
+   case 'abandon':state.study=undefined;refresh();show('research');break
    case 'enact':if(enact(state,n)){refresh();show('council');sfx('success')}break
    case 'borrow':case 'repay':{
      const amount=a==='borrow'?50000:-50000
