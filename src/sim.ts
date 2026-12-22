@@ -21,7 +21,7 @@ export type Order={id:number,client:number,qty:number,rate:number,risk:number,le
 export const scenarios=[
  {name:'Pell Junction',blurb:'A riverside town with a spare substation. Build a campus and keep your neighbors on side.',cash:480000,grid:24,approval:68,target:8000,months:48,orders:3},
  {name:'Dry Fork',blurb:'The drought cut the grid allowance. Cooling towers run at half capacity.',cash:365000,grid:14,approval:58,target:8000,months:36,orders:6},
- {name:'Ironwood',blurb:'A hostile council, high rates and a rush to deliver 12,000 GPUs before the next election.',cash:515000,grid:20,approval:45,target:14000,months:36,orders:9},
+ {name:'Ironwood',blurb:'A hostile council, high rates and a rush to deliver 14,000 GPUs in three years.',cash:515000,grid:20,approval:45,target:14000,months:36,orders:9},
  {name:'Free play',blurb:'A generous grant, unlimited time and no bankruptcy. Experiment with the entire county.',cash:10000000,grid:160,approval:90,target:0,months:0,orders:3}
 ]
 export type State={
