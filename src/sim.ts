@@ -11,7 +11,7 @@ export const catalog = {
  solar:       ['Solar farm',    55000,2,0,450, 'Supplies up to 6 MW in sunny months. Connect to the grid.'],
  wind:        ['Wind farm',     79000,1,0,750, 'Generates 3–9 MW depending on wind. Neighbors object to turbines.'],
  battery:     ['Battery',       46000,1,0,300, 'Buffers 4 MW during grid cuts and demand spikes.'],
- park:        ['Park',          19000,1,0,600, 'Offsets noise. Adds 4 points of support while it stays open.'],
+ park:        ['Park',          19000,1,0,600, 'Offsets noise. Adds 4 points of approval while it stays open.'],
  office:      ['Office',        72000,1,1,1800,'Sales staff raise spot prices by 10% per office level, up to 50%.'],
  grid:        ['Regional grid',     0,2,0,0,'The county utility supplies the campus. Expand its quota at the council.'],
 } as const
@@ -20,7 +20,7 @@ export const kinds=Object.keys(catalog) as Kind[]
 export type Building={kind:Kind,x:number,y:number,level:number}
 export type Order={id:number,client:number,qty:number,rate:number,risk:number,left:number,good:number}
 export const scenarios=[
- {name:'Pell Junction',blurb:'A riverside town with a spare substation. Build a campus and keep your neighbors on side.',cash:480000,grid:24,approval:68,target:8000,months:48,orders:3},
+ {name:'Pell Junction',blurb:'A riverside town with a spare substation. Deliver five orders and keep your neighbors on side.',cash:480000,grid:24,approval:68,target:8000,months:48,orders:5},
  {name:'Dry Fork',blurb:'The drought cut the grid allowance. Cooling towers run at half capacity.',cash:365000,grid:14,approval:58,target:8000,months:36,orders:6},
  {name:'Ironwood',blurb:'A hostile council, high rates and a rush to deliver 14,000 GPUs in three years.',cash:515000,grid:20,approval:45,target:14000,months:36,orders:9},
  {name:'Free play',blurb:'A generous grant, unlimited time and no bankruptcy. Experiment with the entire county.',cash:10000000,grid:160,approval:90,target:0,months:0,orders:3}
@@ -28,7 +28,7 @@ export const scenarios=[
 export type State={
  version:1,study?:Study,scenario:number,month:number,day:number,cash:number,approval:number,quota:number,price:number,debt:number,
  buildings:Building[],cleared:number[],offers:Order[],orders:Order[],log:string[],history:{net:number,cash:number,gpus:number}[],
- event:number,agenda:number[],seed:number,completed:number,won:boolean,lost:string,extended:boolean,
+ event:number,agenda:number[],bulletins?:string[],defaults?:{client:number,qty:number,loss:number}[],decisions?:Record<string,number>,seed:number,completed:number,won:boolean,lost:string,extended:boolean,
  actions:Record<string,number>,policies:string[],weather:number,market:number,rank:number,fees:number,earned:number
 }
 export const money=(n:number)=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-US')
@@ -82,14 +82,15 @@ export function compute(s:State){
  const cooling=units('cooling')*(s.scenario===1?1000:2000)+(policy('liquid')?units('cooling')*1000:0)
  const fraction=load?Math.min(1,available/load):1
  const gpus=Math.floor(Math.min(1000*halls,cooling)*fraction/10)*10
+ const idle=Math.min(gpus,s.defaults?.reduce((sum,d)=>sum+d.qty,0)||0)
  const price=(policy('batch')?12:0)+Math.round(s.market*s.price/100*(1+Math.min(.5,.1*units('office'))))
  const utility=Math.max(0,Math.min(supply,Math.min(load,available)-renewable))
- const power=utility*(s.scenario===2?1410:1050)
+ const power=Math.round(utility*(s.scenario===2?1410:1050))
  const upkeep=s.buildings.reduce((n,b)=>n+catalog[b.kind][4]*b.level,0)+2500
  const interest=Math.round(s.debt*.012)
  const fine=policy('broker')?8:25
  const heating=policy('loops')?Math.floor(gpus*1.2):0
- let free=gpus,sales=0,fines=0
+ let free=gpus-idle,sales=0,fines=0
  const delivery=s.orders.map(o=>{
    const served=Math.min(o.qty,free)
    free-=served
@@ -106,7 +107,7 @@ export function compute(s:State){
  const limit=policy('permit')?15:30
  const support=clamp(s.approval+units('park')*4,0,100)
  const noise=Math.max(0,halls+wind-units('park')*2-(policy('quiet')?6:2))
- return {research,heating,fine,taken,live,online,mask,count,units,halls,cooling,renewable,transformer,available,load,gpus,price,utility,power,upkeep,interest,free,sales,fines,delivery,spot,net,committed,offline,support,noise,supply,limit}
+ return {idle,research,heating,fine,taken,live,online,mask,count,units,halls,cooling,renewable,transformer,available,load,gpus,price,utility,power,upkeep,interest,free,sales,fines,delivery,spot,net,committed,offline,support,noise,supply,limit}
 }
 export type Stats=ReturnType<typeof compute>
 export function quote(s:State,t:Stats,world:Tile[],b:Building){
@@ -120,7 +121,7 @@ export function quote(s:State,t:Stats,world:Tile[],b:Building){
    else if(g==='trees'&&!s.cleared.includes(i))cost+=1500
    else if(g!=='meadow'&&g!=='trees'&&!(kind==='line'&&g==='road'))error=g==='river'||g==='bridge'?'Protected waterway':g==='field'?'Protected farmland':g==='lot'?'Town property':'Road right of way'
  })
- if(!error&&kind==='hall'&&t.support<t.limit)error='Permit denied. Raise support to '+t.limit+'%.'
+ if(!error&&kind==='hall'&&t.support<t.limit)error='Permit denied. Raise approval to '+t.limit+'%.'
  if(!error&&cost>s.cash)error='Insufficient funds'
  return {cost,error}
 }
@@ -130,7 +131,7 @@ export function place(s:State,t:Stats,world:Tile[],b:Building){
  each(b,i=>{if(world[i].ground==='trees'&&!s.cleared.includes(i))s.cleared.push(i)})
  s.cash-=q.cost
  s.buildings.push(b)
- if(b.kind==='hall'||b.kind==='wind')s.approval-=3
+ if(b.kind==='hall'||b.kind==='wind')s.approval=Math.max(0,s.approval-3)
  return ''
 }
 export const upgradeCost=(b:Building)=>Math.round(catalog[b.kind][1]*(.59+.14*b.level))
@@ -141,7 +142,7 @@ export function upgrade(s:State,b:Building){
  const cost=upgradeCost(b)
  if(s.cash<cost)return 'Insufficient funds'
  s.cash-=cost
- if(b.kind==='hall'||b.kind==='wind')s.approval-=2
+ if(b.kind==='hall'||b.kind==='wind')s.approval=Math.max(0,s.approval-2)
  b.level++
  return ''
 }
@@ -154,19 +155,19 @@ export function remove(s:State,b:Building){
 }
 
 export const policies=[
- {id:'quota',title:'Buy a larger grid allocation',body:'+12 MW from the utility. Costs 4 support points.',cost:85000,need:40,wait:3},
- {id:'fair',title:'Underwrite the county fair',body:'+9 support. Your logo goes on the prize pig.',cost:32000,need:0,wait:3},
- {id:'quiet',title:'Fit acoustic walls',body:'Reduce the monthly noise penalty by four units.',cost:95000,need:30,wait:0},
- {id:'permit',title:'Federal infrastructure status',body:'Apply for permits with 15% local support instead of 30%.',cost:140000,need:35,wait:0},
+ {id:'quota',title:'Buy a larger grid allocation',body:'+12 MW from the utility. Costs 4 approval points.',cost:85000,need:40,wait:3},
+ {id:'fair',title:'Underwrite the county fair',body:'+9 approval. Your logo goes on the prize pig.',cost:32000,need:0,wait:3},
+ {id:'quiet',title:'Fit acoustic walls',body:'Run four more hall levels or turbines before neighbors complain.',cost:95000,need:30,wait:0},
+ {id:'permit',title:'Federal infrastructure status',body:'Apply for permits with 15% local approval instead of 30%.',cost:140000,need:35,wait:0},
  {id:'efficient',title:'Federal chip exchange',body:'Trade in first-generation boards. Save 1 MW per hall level.',cost:155000,need:50,wait:0},
  {id:'liquid',title:'Water reclamation grant',body:'Cool 1,000 extra GPUs per cooling level.',cost:100000,need:55,wait:0},
- {id:'bond',title:'Issue a municipal bond',body:'Receive $120,000. Pledge 6 points of support. No interest.',cost:-120000,need:65,wait:12},
+ {id:'bond',title:'Issue a municipal bond',body:'Receive $120,000. Pledge 6 points of approval. No interest.',cost:-120000,need:65,wait:12},
 ]
 export function policyBlock(s:State,i:number){
  const p=policies[i]
  if(s.policies.includes(p.id))return 'Enacted'
  if(s.actions[p.id]>s.month)return 'Wait '+(s.actions[p.id]-s.month)+' mo'
- if(compute(s).support<p.need)return 'Needs '+p.need+'% support'
+ if(compute(s).support<p.need)return 'Needs '+p.need+'% approval'
  if(p.cost>0&&s.cash<p.cost)return 'Insufficient funds'
  return ''
 }
@@ -176,9 +177,9 @@ export function enact(s:State,i:number){
  s.cash-=p.cost
  if(p.wait)s.actions[p.id]=s.month+p.wait
  else s.policies.push(p.id)
- if(p.id==='quota'){s.quota+=12;s.approval-=4}
+ if(p.id==='quota'){s.quota+=12;s.approval=Math.max(0,s.approval-4)}
  if(p.id==='fair')s.approval=Math.min(100,s.approval+9)
- if(p.id==='bond')s.approval-=6
+ if(p.id==='bond')s.approval=Math.max(0,s.approval-6)
  record(s,'Passed • '+p.title)
  return true
 }
@@ -209,8 +210,14 @@ export function resolve(s:State,i:number){
  s.quota=Math.max(4,s.quota+(c.grid||0))
  s.price=clamp(s.price+(c.demand||0),70,130)
  s.event=-1
- record(s,e.title+' • '+c.result)
- return c.result
+ s.decisions??={}
+ s.decisions[e.title]=i
+ const result=localize(s,c.result)
+ record(s,localize(s,e.title)+' • '+result)
+ return result
+}
+export function localize(s:State,text:string){
+ return text.replaceAll('{town}',s.scenario===3?'Lake County':scenarios[s.scenario].name)
 }
 export const weather=['Clear','Sun belt','High winds','Grid cuts']
 function drawEvent(s:State){
@@ -229,6 +236,7 @@ function drawEvent(s:State){
 }
 export function settle(s:State){
  const t=compute(s)
+ s.defaults=[]
  s.month++
  s.day=1
  s.cash+=t.net
@@ -251,6 +259,12 @@ export function settle(s:State){
      return false
    }
    if(rnd(s)<risk(s,o.risk)/100){
+     const loss=t.delivery[i]*o.rate
+     s.cash-=loss
+     s.earned-=loss
+     s.history.at(-1)!.net-=loss
+     s.defaults!.push({client:o.client,qty:t.delivery[i],loss})
+     record(s,clients[o.client].company+' • '+money(loss)+' unpaid. '+number(t.delivery[i])+' GPUs idle for one month.')
      notices.push(clients[o.client].twist)
      return false
    }
@@ -263,12 +277,14 @@ export function settle(s:State){
  if(s.month%12===0){
    const win=compute(s).support>=55
    s.quota=Math.max(4,s.quota+(win?4:-4))
-   notices.push(win?'County vote passed. The utility granted 4 MW.':'The county voted to reclaim 4 MW. The plant needed 55% support.')
+   notices.push(win?'County vote passed. The utility granted 4 MW.':'The county voted to reclaim 4 MW. You needed 55% approval.')
  }
+ s.bulletins=notices
  notices.forEach(msg=>record(s,msg))
  const sc=scenarios[s.scenario]
  const now=compute(s)
- if(!s.won&&sc.target&&s.month%12===0&&now.gpus>=sc.target&&s.completed>=sc.orders&&now.support>=60&&t.net>0){
+ // A new weather roll cannot change the hardware delivered to the December vote.
+ if(!s.won&&!s.lost&&sc.target&&s.month%12===0&&t.gpus>=sc.target&&s.completed>=sc.orders&&now.support>=60&&s.history.at(-1)!.net>0){
     s.won=true
     record(s,'County charter secured. '+sc.name+' voted to keep the campus.')
  }
@@ -276,7 +292,7 @@ export function settle(s:State){
     if(s.cash < -100000)s.lost='The bank called in its loans. Cash fell below −$100,000.'
     else if(s.month>=sc.months)s.lost='The county charter expired before the campus met its targets.'
  }
- if(s.month%3===0&&!s.lost)drawEvent(s)
+ if(s.month%3===0&&(!s.lost||s.extended))drawEvent(s)
  return notices
 }
 export function objectives(s:State,t:Stats){

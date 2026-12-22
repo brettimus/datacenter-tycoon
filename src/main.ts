@@ -3,7 +3,7 @@ import './style.css'
 import {enableAudio,enableMusic,sfx} from './audio.ts'
 import {Scene,type Coord,type Tool} from './scene.ts'
 import {start,compute,date,check,place,remove,settle,sign,upgrade,enact,resolve,money,number,scenarios,catalog,refund,type State,type Building} from './sim.ts'
-import {hud,panel,tools,type Options} from './ui.ts'
+import {hud,forecast,panel,tools,type Options} from './ui.ts'
 import {pos,N} from './world.ts'
 
 const canvas=document.querySelector('canvas')!
@@ -149,6 +149,11 @@ function act(cmd:string){
    case 'music':options.music=!options.music;enableMusic(options.music);update();show('menu');break
    case 'motion':scene.still=options.reduced=!options.reduced;show('menu');break
    case 'power':scene.layer='power';close();update();break
+   case 'locate':{
+     const b=state.buildings.find(b=>!stats.online(b))
+     if(b)scene.jump(b)
+     scene.layer='power';close();choose('line');break
+   }
    case 'layer':rotate();break
    case 'home':scene.home();dirty=true;break
    case 'out':case 'in':scene.scale(a==='in'?1:-1);dirty=true;break
@@ -167,7 +172,17 @@ function act(cmd:string){
      if(state.debt+amount<0||state.debt+amount>300000||(amount<0&&state.cash<-amount))return
      state.debt+=amount;state.cash+=amount;refresh();show('finance');sfx('cash');break
    }
-   case 'choice':bulletin=resolve(state,n);refresh();show('result');break
+   case 'choice':{
+     const before=state.cash,price=state.price,quota=state.quota
+     bulletin=resolve(state,n)
+     const difference=state.cash-before
+     const effects=[difference?(difference>0?'+':'')+money(difference):'',
+       state.price!==price?'Spot rate '+price+'% → '+state.price+'%':'',
+       state.quota!==quota?'Grid '+quota+' → '+state.quota+' MW':'',
+       compute(state).support!==stats.support?'Approval '+stats.support+'% → '+compute(state).support+'%':''].filter(Boolean)
+     if(effects.length)bulletin+='<p class="changes">'+effects.join(' · ')+'</p>'
+     refresh();show('result');break
+   }
    case 'upgrade':case 'remove':{
      if(!selected)return
      const e=a==='upgrade'?upgrade(state,selected):remove(state,selected)
@@ -220,7 +235,7 @@ function hover(e:PointerEvent){
    tooltip(catalog[b.kind][0]+' • '+(scene.tool==='remove'?'Recover '+money(refund(b)):stats.online(b)?'Level '+b.level:'Disconnected'),px,py+24)
  }else{
    const q=scene.plan(state,stats)
-   tooltip(q.error||money(q.cost)+(q.list.length>1?' • '+q.list.length+' poles':''),px,py+30)
+   tooltip(q.error||money(q.cost)+(q.list.length>1?' • '+q.list.length+' poles':'')+' · '+forecast(state,stats,q.list),px,py+34)
  }
 }
 canvas.addEventListener('pointerdown',e=>{
@@ -280,7 +295,7 @@ canvas.addEventListener('pointerup',e=>{
  notice('−'+money(plan.cost)+' • '+catalog[plan.list[0].kind][0],scene.tool==='line'?'wire':'build',1600)
  refresh()
  if(stats.offline)notice('Connect the red sites with a power line.','alert')
- if(scene.tool!=='line'&&!e.shiftKey)choose('select')
+ if(scene.tool!=='line')choose('select')
 })
 let wheelTime=0
 canvas.addEventListener('wheel',e=>{
@@ -325,10 +340,11 @@ function frame(now:number){
        const won=state.won
        const notes=settle(state)
        refresh()
-       if(state.lost||state.won&&!won)show('ending')
+       if(state.lost&&!state.extended||state.won&&!won)show('ending')
+       else if(state.defaults?.length)show('default')
        else if(state.event>=0)show('event')
        else if(notes.length)notice(notes.join(' '),'alert',6200)
-       else notice((stats.net>0?'+':'')+money(state.history.at(-1)!.net)+' • Month closed','cash',1700)
+       else notice((state.history.at(-1)!.net>0?'+':'')+money(state.history.at(-1)!.net)+' • Month closed','cash',1700)
      }else if(old!==Math.floor(state.day))document.getElementById('date')!.textContent=date(state)
    }
  }

@@ -143,7 +143,11 @@ async function play(browser, { name, width, height, touch, cross }) {
       ['Oct 1, 1998', 'From Washington'],
       ['Jan 1, 1999', null],
     ]) {
-      await page.clock.runFor(9500)
+      // A client can default between elections. Read the invoice before proceeding.
+      for (let quarterMonth=0;quarterMonth<3;quarterMonth++){
+        await page.clock.runFor(3060)
+        if(await dialog.getByRole('heading', { name: 'Unpaid invoices' }).isVisible()) await click('Continue')
+      }
       await visible(dialog)
       if (title) await visible(dialog.getByRole('heading', { name: title }))
       assert.equal(await page.locator('#date').textContent(), month)

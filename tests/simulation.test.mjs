@@ -142,8 +142,9 @@ test('orders use signing priority and charge a fine for each undelivered GPU', (
   assert.equal(t.free, 0)
   const initial = s.cash
   settle(s)
-  assert.equal(s.cash, initial + t.sales - t.fines - t.power - t.upkeep)
-  assert.equal(s.earned, t.sales)
+  const badDebt = s.defaults.reduce((n, d) => n + d.loss, 0)
+  assert.equal(s.cash, initial + t.sales - t.fines - t.power - t.upkeep - badDebt)
+  assert.equal(s.earned, t.sales - badDebt)
   assert.equal(s.fees, t.fines)
   assert.equal(small.good, 1)
   assert.equal(medium.good, 0)
@@ -168,12 +169,22 @@ test('a client withdrawal stops future revenue and gives no completion credit', 
   const s = start(0, 4)
   const risky = s.offers[2]
   assert.equal(sign(s, risky.id), true)
+  const cash=s.cash
+  const forecast=compute(s)
   const notices = settle(s)
+  assert.equal(s.cash, cash+forecast.net-forecast.sales)
+  assert.equal(s.history[0].net,forecast.net-forecast.sales)
+  assert.equal(s.earned,0)
+  assert.equal(compute(s).idle,1000)
+  assert.equal(compute(s).spot,0)
   assert.ok(notices.includes(clients[risky.client].twist))
   assert.equal(s.orders.length, 0)
   assert.equal(s.completed, 0)
   assert.equal(compute(s).sales, 0)
   assert.equal(compute(s).fines, 0)
+  settle(s)
+  assert.equal(compute(s).idle,0)
+  assert.ok(compute(s).spot>0)
 })
 
 test('milestone rewards pay once even when several goals are met in one tick', () => {
