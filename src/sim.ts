@@ -258,8 +258,9 @@ export function compute(s: State) {
     (policy('fans') ? units('cooling') * 0.5 : 0)
   const cooling =
     units('cooling') * (s.scenario === 1 ? 1000 : 2000) + (policy('liquid') ? units('cooling') * 1000 : 0)
-  const fraction = load ? Math.min(1, available / load) : 1
-  const gpus = Math.floor((Math.min(1000 * racks, cooling) * (s.overdrive ? 1.25 : 1) * fraction) / 10) * 10
+  // Half-MW units and integral GPUs keep the numerator exact up to the final division.
+  const cap = Math.min(1000 * racks, cooling) * (s.overdrive ? 1.25 : 1)
+  const gpus = Math.floor((load > available ? (cap * available) / load : cap) / 10) * 10
   const idle = Math.min(gpus, s.defaults?.reduce((sum, d) => sum + d.qty, 0) || 0)
   const price =
     (policy('batch') ? 12 : 0) +
