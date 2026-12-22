@@ -97,7 +97,7 @@ export function makeWorld(seed=0){
    Object.assign(tiles[pos(x,y)],{kind,size})
  }
  put(32,26,'townhall',2)
- put(32,24,'watertower')
+ put(32,24,'shop')
  put(34,28,'shop')
  put(32,30,'church')
  put(27,30,'barn',2)

@@ -42,7 +42,7 @@ export class Scene{
  }
  reset(s:State){
    this.world=makeWorld(s.scenario)
-   this.terrain=drawTerrain(this.world)
+   this.terrain=drawTerrain(this.world,s.scenario)
    this.sorted=this.world.slice().sort((a,b)=>a.x+a.y-b.x-b.y)
    this.pointer=this.wire=this.focus=null
    this.home()
@@ -184,8 +184,10 @@ export class Scene{
    for(const o of scene)o.render()
    if(mode==='hall'&&s.rank===0&&!quote(s,t,this.world,{kind:'hall',x:21,y:23,level:1}).error){
      const [x,y]=point(21.5,23.5)
-     diamond(c,x,y,64,'#ffffcb4d','#fffed2')
-     c.fillStyle='#fffdd9';c.fillRect(x-7,y-2,14,4);c.fillRect(x-2,y-7,4,14)
+     diamond(c,x,y,64,'#ffec716b','#fffed2')
+     diamond(c,x,y,62,'','#ffc230')
+     c.fillStyle='#755b37';c.fillRect(x-9,y-4,18,8);c.fillRect(x-4,y-9,8,18)
+     c.fillStyle=time%1200>600?'#ffd548':'#fffdd9';c.fillRect(x-7,y-2,14,4);c.fillRect(x-2,y-7,4,14)
    }
    for(const [x,y] of flags){
       c.fillStyle='#442737'; c.fillRect(x-7,y-7,14,15)

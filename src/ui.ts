@@ -98,7 +98,7 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
    <p class="note">Voters check December’s GPUs and profit, completed orders and approval each January. The bank takes over if you end a month below −$100,000.</p>`:'<h3>Free play • No deadlines</h3>'}
    ${btn('guide','Field guide')}`)
  case 'contracts':
-   return section('Contracts',`${row('GPUs promised',number(t.committed)+' / '+number(t.gpus-t.idle),t.committed>t.gpus-t.idle?'bad':'')}
+   return section('Contracts',`${t.idle?row('Equipment removal',number(t.idle)+' GPUs tied up','bad'):''}${row('GPUs promised',number(t.committed)+' / '+number(t.gpus-t.idle),t.committed>t.gpus-t.idle?'bad':'')}
    ${row('Spot market',money(t.price)+' per GPU / month')}
    ${s.study?row('Lab use • orders take priority',number(t.research)+' GPUs'):''}${s.orders.length?'<h3>Under contract</h3>'+s.orders.map((o,i)=>`<article>${row(clients[o.client].company,o.left+' mo left')}${row(number(t.delivery[i])+' / '+number(o.qty)+' GPUs',money(o.rate)+' each',t.delivery[i]<o.qty?'bad':'good')}${row(o.good+' full deliveries',risk(s,o.risk)+'% monthly default risk')}</article>`).join(''):''}
    <h3>Offers • refresh in ${3-s.month%3} mo</h3>
@@ -112,7 +112,7 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
    }).join(''):'<p>All offers signed. New offers arrive each quarter.</p>'}`)
  case 'council':
    return section('Politics',`<div class="person">${port(8)}<div><small>County council</small><h2>Mayor Dot Vanderhoof</h2></div></div>
-    ${row('Public approval',t.support+'%')}
+    ${row('Public approval',t.support+'%')}${row('Grid allocation',s.quota+' MW')}${row('Cash available',money(s.cash))}
     ${row('Permit threshold',t.limit+'%',t.support>=t.limit?'good':'bad')}
     ${row('Noise penalty',Math.min(4,Math.ceil(t.noise/3))+' points / mo')}
     <p>Each January, voters grant 4 MW if approval reaches 55%. Otherwise they take 4 MW back.</p>
@@ -165,17 +165,17 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
    return section(cat[0],`<div class="person site">${icon(k)}<div><small>Plot ${b.x}, ${b.y}</small><h2>${k==='park'?'Open':t.online(b)?'Connected':'Disconnected'} · Level ${b.level}</h2></div></div>
     <p>${k==='cooling'?'Cools '+number(t.cooling/Math.max(1,t.units('cooling'))||((s.scenario===1?1000:2000)+(s.policies.includes('liquid')?1000:0)))+' GPUs per level campus-wide.':k==='substation'?'Handles '+(s.policies.includes('island')?25:20)+' MW per level. Connect to the regional grid.':k==='solar'?'Supplies up to '+(s.policies.includes('tracking')?8:6)+' MW per level in sunny months.':cat[5]}</p>${row('Monthly upkeep',money(cat[4]*b.level))}${row('Power draw',cat[3]*b.level-(k==='cooling'&&s.policies.includes('fans')?.5*b.level:0)-(k==='hall'&&s.policies.includes('efficient')?b.level:0)+' MW')}
     ${canUpgrade(b)?'<h3>Upgrade forecast</h3>'+row('GPU capacity',signed(after.gpus-t.gpus)+' GPUs')+row('Monthly profit change',income(change),financial(change))+row('Load after upgrade',after.load+' / '+after.available+' MW',after.load>after.available?'bad':'')+btn('upgrade',needsPermit?'Permit denied':'Upgrade to level '+(b.level+1)+' • '+money(upgradeCost(b)),needsPermit||s.cash<upgradeCost(b),'primary'):''}
-    ${k!=='grid'&&offline<t.gpus?`<p class="bad">Removal puts ${number(t.gpus-offline)} GPUs offline.</p>`:''}
+    ${k!=='grid'&&offline<t.gpus?`<p class="bad">Removal puts ${number(t.gpus-offline)} GPUs tied up.</p>`:''}
     ${k==='grid'?btn('grid','Power report'):btn('remove','Bulldoze • Recover '+money(refund(b)),false,'warn')}`)
  }
  case 'event':{
    const e=events[s.event]
    if(!e)return ''
-   return section(e.scope==='Federal'?'From Washington':e.scope==='Local'?'The Junction Ledger':'Business desk',`<div class="person">${port(e.scope==='Federal'?9:e.scope==='Local'?8:10)}<div><small>${date(s)}</small><h2>${localize(s,e.title)}</h2></div></div>
+   return section(e.scope==='Federal'?'From Washington':e.scope==='Local'?(s.scenario===0?'The Junction Ledger':localize(s,'The {town} Ledger')):'Business desk',`<div class="person">${port(e.scope==='Federal'?9:e.scope==='Local'?8:10)}<div><small>${date(s)}</small><h2>${localize(s,e.title)}</h2></div></div>
     <p class="story">${localize(s,e.body)}</p>${e.choices.map((v,i)=>btn('choice:'+i,`${localize(s,v.label)}<span>${[v.cash?income(v.cash)+((s.cash+v.cash<0&&v.cash<0)?' (overdrawn)':''):'',v.grid?'Grid '+s.quota+' → '+Math.max(4,s.quota+v.grid)+' MW':'',v.approval?signed(v.approval)+' approval':'',v.demand?signed(v.demand)+'% spot rate':''].filter(Boolean).join(' · ')}</span>`,false,'choice')).join('')}`,true)
  }
  case 'default':return section('Unpaid invoices',`${s.defaults?.map(d=>`<article><div class="person">${port(d.client)}<div><small>${clients[d.client].company}</small><h2>${clients[d.client].name}</h2></div></div><p>${clients[d.client].twist}</p>${row('Written off',money(d.loss),'bad')}${row('Idle for one month',number(d.qty)+' GPUs')}</article>`).join('')}${btn('close','Continue',false,'primary')}`)
- case 'result':return section('County bulletin',`<p class="story">${result}</p>${s.bulletins?.length?'<h3>Also this month</h3>'+s.bulletins.map(m=>`<p class="entry">${m}</p>`).join(''):''}${btn('close','Continue',false,'primary')}`)
+ case 'result':return section('County bulletin',`<div class="story">${result}</div>${s.bulletins?.length?'<h3>Also this month</h3>'+s.bulletins.map(m=>`<p class="entry">${m}</p>`).join(''):''}${btn('close','Continue',false,'primary')}`)
  default:return section(s.won?'Charter secured':'Charter lost',`<h2>${sc.name} • ${date(s)}</h2><p>${s.won?'The council voted to keep your campus. The new water tower will bear your name, space permitting.':s.lost}</p>${row('Total sales',money(s.earned))}${row('Orders completed',String(s.completed))}${btn('continue','Keep playing',false,'primary')}${btn('new','New game')}`,true)
  }
 }

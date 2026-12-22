@@ -130,17 +130,20 @@ function river(c:Ctx,tiles:Tile[]){
    }
  }
 }
-export function drawTerrain(tiles:Tile[]){
+export function drawTerrain(tiles:Tile[],scenario=0){
  const canvas=document.createElement('canvas')
  canvas.width=N*64
  canvas.height=N*32
  const c=canvas.getContext('2d')!
+ const grass=scenario===1?['#c3b460','#ccba63','#d0bf68','#d2c06d','#d5c571','#d8c973']:
+   scenario===2?['#67a85e','#70b364','#79b669','#79bc69','#82c06c','#8ec477']:
+   ['#8fc55e','#97c95f','#9aca60','#9dce64','#a2d168','#a6d268']
  for(const t of tiles){
    const [x,y]=point(t.x,t.y)
    const s=t.seed
    const field=t.ground==='field'
    const g=(Math.sin(t.x*.95+t.y*.35)+Math.sin(t.x*.2-t.y*1.25))*.5
-   const color=['#8fc55e','#97c95f','#9aca60','#9dce64','#a2d168','#a6d268'][Math.max(0,Math.min(5,Math.round(2.6+g*1.6+random(s)*1.6-.8)))]
+   const color=grass[Math.max(0,Math.min(5,Math.round(2.6+g*1.6+random(s)*1.6-.8)))]
    diamond(c,x,y,32,field?'#c08c4b':color,field?'':'#648e4318')
    if(field){
      const colors=t.x<15||t.y<23?['#c5953f','#e9ba49','#ffe582']:['#ab7536','#e8a43d','#ffd366']

@@ -198,6 +198,7 @@ export function sign(s:State,id:number){
  const o=s.offers.find(v=>v.id===id)
  if(!o)return false
  s.orders.push(o)
+ s.actions.signed=1
  s.offers=s.offers.filter(v=>v.id!==id)
  record(s,clients[o.client].company+' booked '+number(o.qty)+' GPUs for '+o.left+' months.')
  return true
@@ -212,6 +213,11 @@ export function resolve(s:State,i:number){
  s.event=-1
  s.decisions??={}
  s.decisions[e.title]=i
+ if(!i){
+    if(e.title==="The Mayor's Nephew")s.actions.cable=s.month+5
+    if(e.title==='Rack 12 Wants a Weekend')s.actions.weekend=s.month+2
+    if(e.title==='Boone Time')s.actions.radio=s.month+8
+ }
  const result=localize(s,c.result)
  record(s,localize(s,e.title)+' • '+result)
  return result
@@ -221,18 +227,35 @@ export function localize(s:State,text:string){
 }
 export const weather=['Clear','Sun belt','High winds','Grid cuts']
 function drawEvent(s:State){
- if(!s.agenda.length){
-  const pool=events.map((_,i)=>i)
-  while(pool.length){
-   const scope=['Local','Business','Federal'][s.agenda.length]
-   const chosen=pool.filter(i=>scope?events[i].scope===scope:s.agenda.length<2||!s.agenda.slice(-2).every(j=>events[j].scope===events[i].scope))
-   const pick=chosen.length?chosen:pool
-   const id=pick[Math.floor(rnd(s)*pick.length)]
-   pool.splice(pool.indexOf(id),1)
-   s.agenda.push(id)
-  }
+ const allowed=(i:number)=>!events[i].counties||events[i].counties!.includes(s.scenario)
+ const seasonal=(i:number)=>!events[i].months||events[i].months!.includes(s.month%12)
+ const scope=['Local','Business','Federal'][s.month/3-1]
+ const all=events.map((_,i)=>i).filter(allowed)
+ // Keep out-of-season cards in the deck for the next eligible quarter.
+ s.agenda=s.agenda.filter(allowed)
+ if(!s.agenda.some(seasonal)){
+    s.agenda=[...new Set([...s.agenda,...all])]
  }
- s.event=s.agenda.shift()!
+ let pool=s.agenda.filter(i=>seasonal(i)&&(!scope||events[i].scope===scope))
+ if(!pool.length)pool=s.agenda.filter(seasonal)
+ const local=pool.filter(i=>events[i].counties?.length===1)
+ if(local.length&&(s.month===3||rnd(s)<.25))pool=local
+ s.event=pool[Math.floor(rnd(s)*pool.length)]
+ s.agenda.splice(s.agenda.indexOf(s.event),1)
+}
+function followUp(s:State,notices:string[]){
+ if(s.actions.cable===s.month){
+    s.quota=Math.max(4,s.quota-2)
+    notices.push("Trent borrowed two phases for his workshop. You lost 2 MW. He left the van.")
+ }
+ if(s.actions.weekend===s.month){
+    s.approval=clamp(s.approval+4,0,100)
+    notices.push('Rack 13 got Sunday. The union sent you a fruit basket. Approval rose four points.')
+ }
+ if(s.actions.radio===s.month){
+    s.cash+=22000
+    notices.push('Boone sold a mattress ad. Your share of the first eight months came to $22,000.')
+ }
 }
 export function settle(s:State){
  const t=compute(s)
@@ -246,6 +269,7 @@ export function settle(s:State){
  if(s.history.length>120)s.history.shift()
  s.approval=clamp(s.approval+(t.heating?1:0)-Math.min(4,Math.ceil(t.noise/3))-(t.fines?2:0)+(t.noise===0&&t.support<65?1:0),0,100)
  const notices:string[]=[]
+ followUp(s,notices)
  const lab=advanceResearch(s,t)
  if(lab)notices.push(lab)
  s.orders=s.orders.filter((o,i)=>{
@@ -279,7 +303,7 @@ export function settle(s:State){
    s.quota=Math.max(4,s.quota+(win?4:-4))
    notices.push(win?'County vote passed. The utility granted 4 MW.':'The county voted to reclaim 4 MW. You needed 55% approval.')
  }
- s.bulletins=notices
+ s.bulletins=notices.filter(m=>!clients.some(c=>c.twist===m))
  notices.forEach(msg=>record(s,msg))
  const sc=scenarios[s.scenario]
  const now=compute(s)
@@ -299,7 +323,7 @@ export function objectives(s:State,t:Stats){
  const sc=scenarios[s.scenario]
  return [
    {title:'Double capacity',detail:'Bring 2,000 GPUs online',value:t.gpus,max:2000,reward:25000},
-   {title:'Land a contract',detail:'Sign your first GPU order',value:s.orders.length+s.completed,max:1,reward:15000},
+   {title:'Land a contract',detail:'Sign your first GPU order',value:s.actions.signed||s.orders.length+s.completed,max:1,reward:15000},
    {title:'Make your own power',detail:'Supply 4 MW from renewables',value:t.renewable,max:4,reward:20000},
    {title:'Deliver the goods',detail:'Complete '+sc.orders+' contracts',value:s.completed,max:sc.orders,reward:45000},
    {title:'Earn the charter',detail:'Meet the county targets',value:s.won?1:0,max:1,reward:100000}
