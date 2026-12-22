@@ -1,8 +1,9 @@
+import {earn,type Records} from './records.ts'
 import {study} from './research.ts'
 import './style.css'
 import {enableAudio,enableMusic,sfx} from './audio.ts'
 import {Scene,type Coord,type Tool} from './scene.ts'
-import {daysInMonth,start,compute,date,check,place,remove,settle,sign,upgrade,enact,resolve,money,number,scenarios,catalog,refund,type State,type Building} from './sim.ts'
+import {record,daysInMonth,start,compute,date,check,place,remove,settle,sign,upgrade,enact,resolve,money,number,scenarios,catalog,refund,type State,type Building} from './sim.ts'
 import {hud,forecast,panel,tools,type Options} from './ui.ts'
 import {pos,N} from './world.ts'
 
@@ -22,8 +23,16 @@ function read(key:string):State|undefined{
    }
  }catch{}
 }
+const best:Records={times:[],ribbons:[]}
+try{
+   const stored=JSON.parse(localStorage.getItem('dct-records')||'null')
+   if(Array.isArray(stored?.times)&&Array.isArray(stored?.ribbons)){
+     best.times=stored.times.map(Number)
+     best.ribbons=stored.ribbons.map(Boolean)
+   }
+}catch{}
 const saved=read(snapshot)
-const options:Options={night:false,audio:false,music:false,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,slot:saved?date(saved):''}
+const options:Options={best,night:false,audio:false,music:false,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,slot:saved?date(saved):''}
 let state=read(auto)||start(),stats=compute(state)
 let speed=1,lastSpeed=1,screen='',bulletin='',selected:Building|undefined
 let dirty=true,toastId=0
@@ -376,6 +385,16 @@ function frame(now:number){
        const won=state.won
        const urgent=!!stats.fines||stats.offline||stats.load>stats.available
        const notes=settle(state)
+       const awards=earn(best,state,stats)
+       if(awards.length||(!won&&state.won)){
+         try{localStorage.setItem('dct-records',JSON.stringify(best))}catch{}
+         for(const award of awards){
+           const text='Blue ribbon • '+award
+           record(state,text)
+           notes.unshift(text)
+           state.bulletins?.unshift(text)
+         }
+       }
        refresh()
        if((state.lost&&!state.extended)||(state.won&&!won))show('ending')
        else if(state.defaults?.length)show('default')

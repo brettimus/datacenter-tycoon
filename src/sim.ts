@@ -266,6 +266,7 @@ export function settle(s:State){
  const t=compute(s)
  const closed=date(s,false)
  s.defaults=[]
+ s.actions.streak=s.orders.length&&!t.fines?(s.actions.streak||0)+1:0
  s.month++
  s.day=1
  s.cash+=t.net

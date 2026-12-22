@@ -1,3 +1,4 @@
+import {ribbons,type Records} from './records.ts'
 import {projects,blockResearch,risk} from './research.ts'
 import {catalog,localize,compute,kinds,number,money,date,scenarios,weather,objectives,type State,type Stats,type Building,type Kind,policies,policyBlock,canUpgrade,upgradeCost,refund} from './sim.ts'
 import {events,clients} from './press.ts'
@@ -83,7 +84,7 @@ export function hud(s:State,t:Stats,g:Scene,speed:number,audio:boolean,undo:bool
  <div class="view panel">${util('layer','layers',g.layer==='normal'?'Show power grid':g.layer==='power'?'Show plots':'Normal view',g.layer!=='normal')}${util('home','home','Center campus')}${util('out','minus','Zoom out')}${util('in','plus','Zoom in')}</div>
  ${tool==='select'?'':`<div class="hint"><b>${toolName(tool)} ${tool==='remove'?'':money(catalog[tool][1])}</b> ${tool==='remove'?'Select a site to remove it.':specs(tool,s)}<button data-a="tool:select" aria-label="Cancel construction">×</button></div>`}`
 }
-export type Options={night:boolean,audio:boolean,music:boolean,reduced:boolean,slot:string}
+export type Options={best:Records,night:boolean,audio:boolean,music:boolean,reduced:boolean,slot:string}
 export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,result=''){
  const sc=scenarios[s.scenario]
  const section=(title:string,html:string,fixed=false)=>`<div class="bar"><h1 id="page-title">${title}</h1>${fixed?'':`<button data-a="close" aria-label="Close">${icon('close')}</button>`}</div><div class="page">${html}</div>`
@@ -93,7 +94,11 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
  case 'menu':
    return section('Datacenter Tycoon',`<p>${sc.name} &nbsp; • &nbsp; ${date(s)} &nbsp; • &nbsp; ${money(s.cash)}</p>
      ${stack(btn('resume','Resume game',false,'primary')+btn('mission','County charter')+btn('guide','Field guide')+btn('save','Save a snapshot')+btn('load','Load snapshot'+(opts.slot?' • '+opts.slot:''),!opts.slot)+btn('new','New game'))}
-     <h3>Settings</h3><div class="settings">${btn('audio','Sound '+(opts.audio?'on':'off'))}${btn('music','Music '+(opts.music?'on':'off'))}${btn('motion','Motion '+(opts.reduced?'reduced':'full'))}${btn('night',opts.night?'Day view':'Night view')}</div><p class="note">The game saves automatically in this browser. You can also keep one separate snapshot.</p>`)
+     ${btn('awards','County records · '+opts.best.ribbons.filter(Boolean).length+' / '+ribbons.length+' ribbons')}<h3>Settings</h3><div class="settings">${btn('audio','Sound '+(opts.audio?'on':'off'))}${btn('music','Music '+(opts.music?'on':'off'))}${btn('motion','Motion '+(opts.reduced?'reduced':'full'))}${btn('night',opts.night?'Day view':'Night view')}</div><p class="note">The game saves automatically in this browser. You can also keep one separate snapshot.</p>`)
+ case 'awards':
+   return section('County records',`<h3>Fastest charter</h3>${scenarios.slice(0,3).map((v,i)=>check(v.name,opts.best.times[i]?opts.best.times[i]+' months':'Pending',!!opts.best.times[i])).join('')}
+     <h3>Blue ribbons</h3><p class="note">Records stay in this browser across campaigns. The county fair judges at month end. Free play does not count.</p>
+     ${ribbons.map(([name,detail],i)=>`<article><small class="${opts.best.ribbons[i]?'good':''}">${opts.best.ribbons[i]?'✓ Awarded':'Open'}</small><h2>${name}</h2><p>${detail}</p></article>`).join('')}${btn('menu','Game menu')}`)
  case 'new':
    return section('New game',`<p>Choose a county to replace the current game. Your saved snapshot stays available.</p>${scenarios.map((v,i)=>`<article><h2>${v.name}</h2><p>${v.blurb}</p>${row(money(v.cash)+' • '+v.grid+' MW',v.months?v.months+' months':'No deadline')}${btn('start:'+i,'Start '+v.name,false,'primary')}</article>`).join('')}`)
  case 'guide':
@@ -170,7 +175,7 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
     <p>${t.offline?'Run lines from the grid to the red markers. ':''}${t.load>t.transformer?'Upgrade a substation. ':t.load>t.available?'Build generators or ask the council for more power. ':''}${t.cooling<t.halls*1000?'Add a cooling tower. ':''}${t.committed>t.gpus-t.idle?'Upgrade a hall to fill your orders. ':''}${t.support<t.limit?'Fund the county fair to restore permits. ':''}</p>
     ${t.offline?btn('locate','Find disconnected site',false,'primary'):''}${btn('power','Show power grid',false,'primary')}${btn('council','Visit council')}`)
  case 'news':
-   return section('County ledger',`${row('Lifetime sales',money(s.earned))}${row('Penalties',money(s.fees))}${row('Orders completed',String(s.completed))}
+   return section('County ledger',`${row('Lifetime sales',money(s.earned))}${row('Penalties',money(s.fees))}${row('Orders completed',String(s.completed))}${row('Full delivery streak',(s.actions.streak||0)+' months')}${btn('awards','County records')}
     <h3>Recent activity</h3>${s.log.map(v=>`<p class="entry">${v}</p>`).join('')}`)
  case 'site':{
    if(!selected)return ''
