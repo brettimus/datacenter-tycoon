@@ -939,6 +939,44 @@ function triggerSfx(name: string): void {
       break;
     }
 
+    case 'ring': {
+      // A desk phone clapper alternates between two metal bells, twice.
+      for (const offset of [0, 0.41]) {
+        playNoiseVoice({
+          bucket: activeSfxVoices,
+          dest: sfxBus,
+          startTime: t + offset,
+          attack: 0.003,
+          release: 0.037,
+          gain: 0.13,
+          filterType: 'bandpass',
+          filterFreq: 1580,
+          filterQ: 1.6,
+        });
+        for (let strike = 0; strike < 6; strike++) {
+          const bell = strike % 2 ? 1176 : 882;
+          playOscVoice({
+            bucket: activeSfxVoices,
+            dest: sfxBus,
+            verbDest: sfxVerbSend,
+            verbGain: 0.3,
+            wave: vibeWave,
+            freqStart: bell * 1.015,
+            freqEnd: bell,
+            freqRampDur: 0.012,
+            startTime: t + offset + 0.012 + strike * 0.041,
+            attack: 0.003,
+            hold: 0.012,
+            release: strike === 5 ? 0.225 : 0.152,
+            gain: strike % 2 ? 0.145 : 0.17,
+            filterFreq: 3900,
+            filterEndFreq: 1950,
+          });
+        }
+      }
+      break;
+    }
+
     case 'alert': {
       // Tasteful datacenter dispatch / town-hall pager two-pulse alert
       const pulses = [
