@@ -13,11 +13,51 @@ import {
   preserveLots,
 } from '../src/civic.ts'
 import { events } from '../src/press.ts'
+import { earn } from '../src/records.ts'
+import { route } from '../src/routing.ts'
+import { ring } from '../src/rush.ts'
 import { compute, place, quote, remove, resolve, scenarios, settle, start, upgrade } from '../src/sim.ts'
 import { lotIndex, lotTiles, makeWorld, pos } from '../src/world.ts'
 
 const pole = (x, y) => ({ kind: 'line', level: 1, x, y })
 const find = (s, kind) => s.buildings.find((b) => b.kind === kind)
+
+test('a dark hall earns no ribbon and the last flight earns one even after a power cut', () => {
+  const s = start(0, 10)
+  const world = makeWorld(0)
+  const records = { times: [], ribbons: [] }
+  s.cash = 2000000
+  assert.equal(pave(s, false), '')
+  const site = lot(s, 'cemetery')
+  assert.equal(place(s, compute(s), world, site), '')
+  assert.deepEqual(earn(records, s, compute(s)), [])
+  const line = route(s, compute(s), world, site)
+  for (const b of line.list) assert.equal(place(s, compute(s), world, b), '')
+  assert.deepEqual(earn(records, s, compute(s)), ['Graveyard shift'])
+  assert.equal(buildPad(s, world, true), '')
+  for (const month of [0, 2, 4]) {
+    s.month = month
+    assert.deepEqual(earn(records, s, compute(s)), [])
+    assert.equal(launch(s), '')
+  }
+  assert.equal(remove(s, find(s, 'line')), '')
+  assert.deepEqual(earn(records, s, compute(s)), ['Three flights up'])
+  assert.deepEqual(earn(records, s, compute(s)), [])
+  assert.equal(buildPad(s, world, false, true), '')
+  assert.equal(compute(s).padLive, true)
+})
+
+test('cutting the feeder cannot shrink a rush quote in the first month of orbital service', () => {
+  const s = start(0, 10)
+  s.day = 12
+  assert.equal(buildPad(s, makeWorld(), false), '')
+  assert.equal(launch(s), '')
+  const cut = structuredClone(s)
+  assert.equal(remove(cut, find(cut, 'line')), '')
+  assert.equal(ring(s, compute(s)), true)
+  assert.equal(ring(cut, compute(cut)), true)
+  assert.deepEqual(s.call, cut.call)
+})
 
 function blocked(s, act) {
   const snapshot = structuredClone(s)

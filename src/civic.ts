@@ -36,6 +36,13 @@ export function lot(s: State, kind: ParcelKind): Building {
   return { kind: 'hall', level: 1, x: i % N, y: Math.floor(i / N) }
 }
 
+export function graveyardHall(s: State, t: Stats) {
+  if (!s.actions.paved) return
+  const i = lotIndex(s.actions, 'cemetery')
+  const b = t.taken.get(i)
+  if (b?.kind === 'hall' && pos(b.x, b.y) === i) return b
+}
+
 // Early campaigns could put utility lines on these plots. Move the municipal
 // site once and keep that location through later construction, undo and saves.
 export function preserveLots(s: State) {

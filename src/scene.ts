@@ -1,3 +1,7 @@
+import { drawLandmark, haunt } from './landmarks.ts'
+import { drawPad, drawLiftoff } from './launchpad.ts'
+import { graveyardHall, lot } from './civic.ts'
+import type { ParcelKind } from './world.ts'
 import { drawKit } from './roof.ts'
 import { Effects } from './effects.ts'
 import { route } from './routing.ts'
@@ -48,6 +52,28 @@ export class Scene {
   still = false
   effects = new Effects()
   marker?: Building
+  visit?: ParcelKind
+  flight = -1
+  focusProject(s: State, k: ParcelKind) {
+    this.home()
+    this.visit = k
+    this.layer = 'normal'
+    this.jump(lot(s, k))
+    if (k === 'playground' && s.actions.pad) this.cy -= Math.min(50, Math.round(this.canvas.height / 8))
+  }
+  municipal(s: State, t: Stats, px: number, py: number) {
+    const { x, y } = this.coord(px, py)
+    if (x < 0 || x >= N || y < 0 || y >= N) return
+    const cell = pos(x, y)
+    const covered = this.hit(s, t, px, py)
+    if (!covered && !t.taken.has(cell) && this.world[cell].civic) return this.world[cell].civic
+    if (!s.actions.pad) return
+    const [a, d] = center(lot(s, 'playground'))
+    const u = (px * this.canvas.width) / innerWidth + this.left - a,
+      v = (py * this.canvas.height) / innerHeight + this.top - d
+    if (covered && center(covered)[1] >= d) return
+    if (v <= 0 && v >= -117 && Math.abs(u - 4) < (v < -85 ? 9 : 19)) return 'playground'
+  }
   private cached?: { stats: Stats; site: Building; route: ReturnType<typeof route> }
   connection(s: State, t: Stats, site: Building) {
     const c = this.cached
@@ -80,7 +106,8 @@ export class Scene {
   reset(s: State) {
     this.effects.reset()
     this.marker = undefined
-    this.world = makeWorld(s.scenario)
+    this.visit = undefined
+    this.world = makeWorld(s.scenario, s.actions)
     this.terrain = drawTerrain(this.world, s.scenario)
     this.sorted = this.world.slice().sort((a, b) => a.x + a.y - b.x - b.y)
     this.pointer = this.wire = this.focus = null
@@ -212,6 +239,9 @@ export class Scene {
       c.fillRect(this.left, this.top, w, h)
     }
     const { list, error } = this.plan(s, t)
+    const [gx, gy] = center(lot(s, 'cemetery'))
+    const [px, py] = center(lot(s, 'playground'))
+    if (s.actions.paved && inside(gx, gy)) drawLandmark(c, 'paved', gx, gy, time, this.night)
     const scene: { y: number; render: () => void }[] = []
     for (const tile of this.sorted) {
       const [x, y] = point(tile.x, tile.y)
@@ -226,7 +256,10 @@ export class Scene {
       }
       if (
         (building || this.layer === 'plots') &&
-        (g === 'meadow' || g === 'trees' || (mode === 'line' && g === 'road'))
+        (g === 'meadow' ||
+          g === 'trees' ||
+          (tile.civic === 'cemetery' && s.actions.paved) ||
+          (mode === 'line' && g === 'road'))
       ) {
         diamond(c, x, y, 32, '', '#f8ffdb66')
         if (mode === 'park' && !t.taken.has(i) && parkBuffer(t.taken, tile.x, tile.y) === 3)
@@ -281,6 +314,22 @@ export class Scene {
         })
     }
     const flags: number[][] = []
+    if (!s.actions.paved && inside(gx, gy))
+      scene.push({ y: gy, render: () => drawLandmark(c, 'cemetery', gx, gy, time, this.night) })
+    if (inside(px, py)) {
+      const phase =
+        s.actions.modules === 3 ? 'empty' : s.actions.nextFlight > s.month ? 'construction' : 'ready'
+      scene.push({
+        y: py,
+        render: () => {
+          if (s.actions.pad) drawPad(c, px, py, time, phase, this.flight)
+          else drawLandmark(c, 'playground', px, py, time, this.night)
+          if (power && s.actions.pad)
+            diamond(c, px, py, 64, t.padLive ? '#faca2240' : '#ff343475', t.padLive ? '#fff683' : '#ff4834')
+        },
+      })
+      if (s.actions.pad && !t.padLive) flags.push([px, py - 100])
+    }
     for (const b of s.buildings) {
       const [x, y] = center(b)
       if (!inside(x, y)) continue
@@ -317,8 +366,13 @@ export class Scene {
     scene.sort((a, b) => a.y - b.y)
     for (const o of scene) o.render()
     drawTown(c, s, t, time)
-    if (this.night && !power) drawNight(c, s, t, this.world, this.left, this.top, time)
+    if (this.night && !power) {
+      drawNight(c, s, t, this.world, this.left, this.top, time)
+      const hall = graveyardHall(s, t)
+      if (hall && inside(gx, gy)) haunt(c, gx, gy - 23 - hall.level * 11, time)
+    }
     if (!this.still) this.effects.draw(c, clock)
+    if (this.flight >= 0) drawLiftoff(c, px, py, time, this.flight)
     if (this.marker && (mode === 'select' || mode === this.marker.kind)) {
       const [x, y] = center(this.marker)
       const w = catalog[this.marker.kind][2] * 32

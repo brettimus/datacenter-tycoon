@@ -602,7 +602,7 @@ function drawEvent(s: State) {
 }
 function followUp(s: State, notices: string[]) {
   if (s.actions.nextFlight === s.month && s.actions.modules < 3)
-    notices.push('Launchpad ready. Open Projects to send up another server module.')
+    notices.push('The next rocket is assembled. Check Projects for flight clearance.')
   if (s.actions.cable === s.month) {
     s.quota = Math.max(4, s.quota - 2)
     notices.push('Trent borrowed two phases for his workshop. You lost 2 MW. He left the van.')

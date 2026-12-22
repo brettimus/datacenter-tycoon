@@ -20,7 +20,8 @@ export function ring(s: State, t: Stats) {
   // feeder cannot make installed capacity disappear from the quote.
   const installed = t.offline
     ? s.buildings.reduce((n, b) => n + (b.kind === 'hall' ? b.level + Number(b.refit === 'dense') : 0), 0) *
-      1000
+        1000 +
+      t.orbital
     : 0
   const base = Math.max(
     t.free,

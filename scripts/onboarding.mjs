@@ -10,6 +10,7 @@ const sizes = [
   [390, 844],
   [667, 375],
   [768, 1024],
+  [920, 574],
   [1280, 720],
   [1440, 900],
 ]
@@ -49,7 +50,7 @@ try {
           }
         }),
       )
-      assert.equal(tools.length, 11)
+      assert.equal(tools.length, 12)
       assert.ok(
         tools.every((t) => t.visible),
         'A tool is hidden',

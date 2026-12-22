@@ -763,6 +763,21 @@ function triggerSfx(name: string): void {
       break;
     }
 
+    case 'launch': {
+      for (let i = 0; i < 6; i++) {
+        playNoiseVoice({
+          bucket: activeSfxVoices, dest: sfxBus, startTime: t + i * 0.39,
+          attack: 0.27, release: 0.62, gain: 0.42 - 0.045 * i,
+          filterType: 'lowpass', filterFreq: 740 + 125 * i, filterQ: 0.9,
+        });
+        playOscVoice({
+          bucket: activeSfxVoices, dest: sfxBus, startTime: t + i * 0.39,
+          type: 'triangle', freqStart: 52 + i * 12, freqEnd: 84 + 18 * i,
+          freqRampDur: 0.61, attack: 0.22, release: 0.53, gain: 0.14 - 0.018 * i,
+        });
+      }
+      break;
+    }
     case 'build': {
       // Weighty server-rack placement thump + mechanical latch + uplifting retro lock-in fifth
       playOscVoice({

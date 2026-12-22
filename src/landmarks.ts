@@ -392,6 +392,13 @@ function ghost({ dot }: Pen, time: number) {
   dot('#62becf', x - 1, y + 2, 2)
 }
 
+export function haunt(c: Ctx, x: number, y: number, time: number) {
+  c.save()
+  c.translate(x, y)
+  ghost(tools(c), time)
+  c.restore()
+}
+
 const cache = new Map<Landmark, HTMLCanvasElement>()
 /** Draw at the center of a two-by-two municipal lot. The night pass adds the scene tint. */
 export function drawLandmark(

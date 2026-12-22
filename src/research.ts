@@ -18,7 +18,7 @@ export const projects = [
     months: 4,
     requires: 'fans',
     effect:
-      'Pipe waste heat to town. Every 1,000 active GPUs earn $1,200 a month. Recover one point of approval each month.',
+      'Pipe waste heat to town. Every 1,000 active ground GPUs earn $1,200 a month. Recover one point of approval each month.',
   },
   {
     id: 'tracking',

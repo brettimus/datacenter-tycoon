@@ -1,3 +1,8 @@
+import { drawOrbit } from './orbit.ts'
+import { drawPad } from './launchpad.ts'
+import { drawLandmark } from './landmarks.ts'
+import { preserveLots, lot, buildPad, pave, launch, flights } from './civic.ts'
+import type { ParcelKind } from './world.ts'
 import { clients } from './press.ts'
 import { advice, plot, learn, target } from './guide.ts'
 import { ring, takeRush } from './rush.ts'
@@ -50,6 +55,7 @@ function read(key: string): State | undefined {
       Array.isArray(v.buildings) &&
       v.buildings.every((b: Building) => Object.hasOwn(catalog, b.kind))
     ) {
+      preserveLots(v)
       compute(v)
       return v
     }
@@ -95,7 +101,7 @@ const keys = new Set<string>()
 let undo: State | undefined
 let saving = true
 scene.still = options.reduced
-if (state.scenario) scene.reset(state)
+if (state.scenario || state.actions.graveSite || state.actions.padSite) scene.reset(state)
 function notice(msg: string, sound = 'click', duration = 3000) {
   clearTimeout(toastId)
   toast.textContent = msg
@@ -167,6 +173,63 @@ function refresh(previous?: State) {
   update()
   store()
 }
+let takeoff = 0
+let artAt = -Infinity
+function projectArt(now: number) {
+  const orbit = dialog.querySelector<HTMLCanvasElement>('#orbit')
+  if (orbit) drawOrbit(orbit.getContext('2d')!, scene.still ? 0 : now, state.actions.modules || 0)
+  dialog.querySelectorAll<HTMLCanvasElement>('canvas[data-lot]').forEach((view) => {
+    const c = view.getContext('2d')!,
+      k = view.dataset.lot
+    c.clearRect(0, 0, view.width, view.height)
+    if (k === 'pad')
+      drawPad(
+        c,
+        71,
+        125,
+        scene.still ? 0 : now,
+        state.actions.modules === 3
+          ? 'empty'
+          : state.actions.nextFlight > state.month
+            ? 'construction'
+            : 'ready',
+        -1,
+      )
+    else if (k === 'cemetery' || k === 'playground' || k === 'paved')
+      drawLandmark(c, k, 71, 71, scene.still ? 0 : now, false)
+  })
+  artAt = now
+}
+function visit(k: ParcelKind) {
+  if (dialog.open) close()
+  scene.tool = 'select'
+  scene.focus = scene.wire = scene.pointer = null
+  scene.focusProject(state, k)
+  update()
+}
+function orbitArrived() {
+  scene.flight = -1
+  game.classList.remove('flying')
+  document.getElementById('flight')?.remove()
+  sfx('success')
+  show('arrived')
+}
+function liftoff() {
+  visit('playground')
+  if (scene.still) return orbitArrived()
+  takeoff = performance.now()
+  scene.flight = 0
+  game.classList.add('flying')
+  const label = document.createElement('button')
+  label.id = 'flight'
+  label.dataset.a = 'skip'
+  label.textContent =
+    'Flight ' + state.actions.modules + ' • ' + flights[state.actions.modules - 1].name + '    ›'
+  label.setAttribute('aria-label', 'Skip launch animation')
+  document.body.appendChild(label)
+  sfx('launch')
+}
+
 function show(id: string) {
   options.world = scene.world
   const html = panel(id, state, stats, options, selected, bulletin)
@@ -178,6 +241,7 @@ function show(id: string) {
   scene.pointer = scene.focus = scene.wire = null
   dialog.dataset.panel = id
   dialog.innerHTML = html
+  projectArt(performance.now())
   dialog.setAttribute('aria-labelledby', 'page-title')
   if (!dialog.open) {
     dialog.showModal()
@@ -202,6 +266,7 @@ function close() {
 }
 function choose(k: Tool) {
   if (dialog.open) close()
+  scene.visit = undefined
   scene.tool = k
   scene.pointer = scene.wire = scene.focus = null
   update()
@@ -241,12 +306,72 @@ function rotate() {
   update()
 }
 function act(cmd: string) {
+  if (scene.flight >= 0) {
+    if (cmd === 'skip') orbitArrived()
+    return
+  }
   const [a, v] = cmd.split(':'),
     n = Number(v)
   toast.style.display = 'none'
   hideTip()
   sfx('click')
   switch (a) {
+    case 'find':
+      visit(v as ParcelKind)
+      break
+    case 'onlot': {
+      const b = lot(state, 'cemetery')
+      visit('cemetery')
+      scene.visit = undefined
+      propose([b])
+      break
+    }
+    case 'pad':
+    case 'pave':
+    case 'launch': {
+      const previous = structuredClone(state)
+      const error =
+        a === 'pave'
+          ? pave(state, n === 1)
+          : a === 'pad'
+            ? buildPad(state, scene.world, n === 1, n === 2)
+            : launch(state)
+      if (error) {
+        close()
+        notice(error, 'error')
+        return
+      }
+      const kind = a === 'pave' ? 'cemetery' : 'playground'
+      const price = state.cash - previous.cash
+      refresh(previous)
+      if (a === 'launch') {
+        toast.style.display = 'none'
+        liftoff()
+        return
+      }
+      visit(kind)
+      const site = lot(state, kind)
+      if (!scene.still) {
+        scene.effects.trigger('build', [site], performance.now())
+        if (a === 'pad')
+          scene.effects.trigger(
+            'connect',
+            state.buildings.slice(previous.buildings.length),
+            performance.now(),
+          )
+      }
+      floatAmount(site, price)
+      notice(
+        a === 'pave'
+          ? 'Parking meters open • $4,000/mo'
+          : n === 2
+            ? 'Launchpad reconnected.'
+            : 'Launchpad ready. Select Mission control to fly.',
+        'build',
+      )
+      break
+    }
+
     case 'close':
     case 'resume':
       close()
@@ -285,6 +410,7 @@ function act(cmd: string) {
       break
     case 'undo':
       if (undo) {
+        scene.visit = undefined
         scene.effects.reset()
         document.querySelectorAll('.float').forEach((el) => el.remove())
         undo.day = state.day
@@ -329,7 +455,9 @@ function act(cmd: string) {
       rotate()
       break
     case 'home':
+      scene.visit = undefined
       scene.home()
+      update()
       dirty = true
       break
     case 'out':
@@ -415,7 +543,7 @@ function act(cmd: string) {
     case 'atmarker':
       if (scene.marker && scene.tool === scene.marker.kind) {
         scene.frameSite(scene.marker)
-        construct([scene.marker])
+        propose([scene.marker])
       }
       break
     case 'suggest': {
@@ -582,6 +710,22 @@ function hover(e: PointerEvent) {
     if (scene.tool === scene.marker.kind) scene.pointer = { x: scene.marker.x, y: scene.marker.y }
   }
   if (scene.tool === 'select' || scene.tool === 'remove') {
+    const k = scene.municipal(state, stats, px, py)
+    if (k) {
+      canvas.className = 'inspect'
+      if (e.pointerType === 'touch') return hideTip()
+      return tooltip(
+        k === 'cemetery'
+          ? state.actions.paved
+            ? 'Memorial parking • Buildable'
+            : 'Lutheran cemetery • Paving plans'
+          : state.actions.pad
+            ? 'Launchpad • Mission control'
+            : 'Playground • Launchpad plans',
+        px,
+        py + 24,
+      )
+    }
     scene.focus = scene.hit(state, stats, px, py) || null
     const b = scene.focus
     canvas.className = b ? 'inspect' : scene.tool === 'select' ? '' : 'build'
@@ -624,7 +768,7 @@ function hover(e: PointerEvent) {
   }
 }
 canvas.addEventListener('pointerdown', (e) => {
-  if (e.button === 2) return
+  if (scene.flight >= 0 || e.button === 2) return
   canvas.setPointerCapture(e.pointerId)
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (pointers.size >= 2) {
@@ -692,7 +836,12 @@ canvas.addEventListener('pointerup', (e) => {
     return
   }
   if (scene.tool === 'select' || scene.tool === 'remove') {
-    if (b) {
+    const k = scene.municipal(state, stats, e.clientX, e.clientY)
+    if (k) {
+      scene.visit = k
+      show(k === 'cemetery' ? 'cemetery' : 'launchpad')
+      update()
+    } else if (b) {
       selected = b
       show('site')
     } else if (p.x >= 0 && p.x < N && p.y >= 0 && p.y < N && scene.world[pos(p.x, p.y)].ground === 'lot')
@@ -703,8 +852,11 @@ canvas.addEventListener('pointerup', (e) => {
     notice(plan.error, 'error')
     return
   }
-  if (!plan.list.length) return
-  const site = plan.list[0]
+  propose(plan.list)
+})
+function propose(list: Building[]) {
+  if (!list.length) return
+  const site = list[0]
   if (site.kind !== 'line') {
     const path = scene.connection(state, stats, site)
     if (path.error || path.list.length) {
@@ -712,8 +864,8 @@ canvas.addEventListener('pointerup', (e) => {
       return show('connection')
     }
   }
-  construct(plan.list)
-})
+  construct(list)
+}
 function floatAmount(b: Building, delta: number) {
   if (!delta || scene.still) return
   document.querySelectorAll('.float').forEach((el) => el.remove())
@@ -776,6 +928,10 @@ document.addEventListener('keydown', (e) => {
     act('undo')
     return
   }
+  if (scene.flight >= 0) {
+    if (e.key === 'Escape' || e.key === ' ') orbitArrived()
+    return
+  }
   if (dialog.open || e.altKey || e.ctrlKey || e.metaKey) return
   const k = e.key.toLowerCase()
   if (e.repeat) return
@@ -783,6 +939,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault()
     togglePause()
   } else if (k === 'escape') scene.tool === 'select' ? show('menu') : choose('select')
+  else if (k === 'p') show('projects')
   else if (k === 'g') rotate()
   else if (k === 'h') act('home')
   else if (k === 'n') act('night')
@@ -806,7 +963,18 @@ let prev = 0,
 function frame(now: number) {
   const elapsed = Math.min(100, now - prev)
   prev = now
-  if (!document.hidden && !dialog.open) {
+  if (
+    !document.hidden &&
+    dialog.open &&
+    !scene.still &&
+    now - artAt >= 70 &&
+    ['projects', 'launchpad', 'cemetery', 'arrived'].includes(screen)
+  )
+    projectArt(now)
+  if (scene.flight >= 0) {
+    scene.flight = Math.max(0, (now - takeoff) / 4000)
+    if (scene.flight >= 1) orbitArrived()
+  } else if (!document.hidden && !dialog.open) {
     if (keys.size) {
       const key = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
       scene.pan(

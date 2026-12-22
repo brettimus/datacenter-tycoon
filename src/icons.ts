@@ -7,6 +7,15 @@ const ink = '#1c2936',
 const path = (d: string, color = ink) => '<path d="' + d + '" fill="' + color + '"/>'
 const p = path
 const icons: Record<string, string> = {
+  rocket:
+    p('M9 0h2v1h1v1h1v2h1v6h1v1h1v2h1v5h-3v-2h-2v2H8v-2H6v2H3v-5h1v-2h1v-1h1V4h1V2h1V1h1z') +
+    p('M9 1h2v1h1v2H8V2h1zM6 11h1v4H5v2H4v-4h1v-1h1zM13 11h1v1h1v1h1v4h-1v-2h-2z', '#ed583b') +
+    p('M7 4h6v10H7z', '#bdced5') +
+    p('M7 4h4v10H7z', ivory) +
+    p('M8 6h4v4H8z') +
+    p('M9 7h2v2H9z', '#46cbea') +
+    p('M8 15h4v3h-1v2H9v-2H8z', '#f48524') +
+    p('M9 15h2v3H9z', gold),
   cash:
     p('M1 5h18v12H1z', '#112731') +
     p('M2 6h16v10H2z', '#4ca679') +

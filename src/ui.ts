@@ -1,3 +1,4 @@
+import { flights, launchBlock, lot, notices, padLine, padPrice, pavingPrice } from './civic.ts'
 import { advice, plot, target } from './guide.ts'
 import { route } from './routing.ts'
 import { bid, payment } from './rush.ts'
@@ -7,6 +8,7 @@ import type { Tile } from './world.ts'
 import { ribbons, type Records } from './records.ts'
 import { projects, blockResearch, risk } from './research.ts'
 import {
+  clamp,
   catalog,
   localize,
   compute,
@@ -94,7 +96,7 @@ export function hud(s: State, t: Stats, g: Scene, speed: number, audio: boolean,
     sc = scenarios[s.scenario],
     guided = g.marker && g.marker.kind === g.tool,
     call = s.rush || s.call || s.receipt,
-    issue = problem(t),
+    issue = s.actions.pad && !t.padLive ? 'Launchpad disconnected' : problem(t),
     tool = g.tool
   const metric = (action: string, image: string, label: string, value: string, tip: string, cls = '') =>
     `<button data-a="${action}" class="metric ${cls}" data-tip="${tip}">${icon(image)}<span><small>${label}</small><strong>${value}</strong></span></button>`
@@ -122,7 +124,7 @@ export function hud(s: State, t: Stats, g: Scene, speed: number, audio: boolean,
     ${guided ? btn('atmarker', 'Build on + · ' + short(quote(s, t, g.world, g.marker!).cost), false, 'primary') : btn(job.action, job.label, false, 'primary')}
     </div>
   </div>
-  ${issue ? `<button data-a="status" class="alert">! &nbsp;${issue} &nbsp;›</button>` : ''}
+  ${issue ? `<button data-a="${s.actions.pad && !t.padLive ? 'launchpad' : 'status'}" class="alert">! &nbsp;${issue} &nbsp;›</button>` : ''}
   ${undo ? '<button class="btn undo" data-a="undo">↶ &nbsp; Undo last change</button>' : ''}
  </aside>
 
@@ -140,7 +142,9 @@ export function hud(s: State, t: Stats, g: Scene, speed: number, audio: boolean,
  </div>
  <div class="tools panel">
    ${tools.map((k, i) => `<button class="tool ${tool === k ? 'active' : ''}" data-a="tool:${k}" aria-label="${toolName(k)}" aria-pressed="${tool === k}" data-tip="${k === 'select' ? 'Inspect or upgrade a site' : k === 'remove' ? 'Remove a site for salvage' : toolName(k) + ' • ' + money(catalog[k][1]) + ' • ' + catalog[k][2] + '×' + catalog[k][2] + ' • ' + specs(k, s)}">${icon(k)}<span>${k === 'line' ? 'Power line' : k === 'remove' ? 'Bulldoze' : toolName(k)}</span></button>`).join('')}
+   <button class="tool projects" data-a="projects" aria-label="Projects" data-tip="County projects • Launchpad and cemetery • P">${icon('rocket')}<span>Projects</span></button>
  </div>
+ ${g.visit && tool === 'select' ? `<button class="hint site-tag" data-a="${g.visit === 'cemetery' ? 'cemetery' : 'launchpad'}">${icon(g.visit === 'cemetery' ? 'contracts' : 'rocket')}<b>${g.visit === 'cemetery' ? (s.actions.paved ? 'Memorial parking' : 'Plot 14') : s.actions.pad ? 'Mission control' : 'Playground'}</b>${g.visit === 'cemetery' ? (s.actions.paved ? money(t.parking) + ' / mo' : 'Cemetery') : s.actions.pad ? number(t.orbital) + ' GPUs in orbit' : 'Launchpad plans'} ${icon('arrow')}</button>` : ''}
  <div class="view panel">${util('layer', 'layers', g.layer === 'normal' ? 'Show power grid' : g.layer === 'power' ? 'Show plots' : 'Normal view', g.layer !== 'normal')}${util('home', 'home', 'Center campus')}${util('out', 'minus', 'Zoom out')}${util('in', 'plus', 'Zoom in')}</div>
  ${tool === 'select' ? '' : `<div class="hint"><b>${toolName(tool)} ${tool === 'remove' ? '' : money(catalog[tool][1])}</b> ${tool === 'remove' ? 'Select a site to remove it.' : specs(tool, s)}<button data-a="tool:select" aria-label="Cancel construction">×</button></div>`}`
 }
@@ -209,7 +213,7 @@ function rescue(s: State, t: Stats, world: Tile[]) {
 function operations(s: State, t: Stats, dispatch = false) {
   const after = compute({ ...s, overdrive: !s.overdrive })
   const on = s.overdrive ? t : after
-  return `<article class="drive"><h2>Overdrive${s.overdrive ? ' · On' : ''}</h2><p>Run cooled racks 25% faster until month end. Each 1,000 installed GPUs need 2 extra MW. The December vote counts boosted output.</p>${row('While boosted', on.load + ' / ' + on.available + ' MW', on.load > on.available ? 'bad' : '')}${row('Overtime • −4 approval', money(-on.overtime))}${row(s.overdrive ? 'Switching off' : 'Switching on', signed(after.gpus - t.gpus) + ' GPUs · ' + income(after.net - t.net) + ' net', financial(after.net - t.net))}${dispatch && t.rushCash < 0 && after.rushCash > 0 ? '' : btn('drive', s.overdrive ? 'Switch off' : 'Run hot this month', !t.racks)} </article>`
+  return `<article class="drive"><h2>Overdrive${s.overdrive ? ' · On' : ''}</h2><p>Run cooled racks 25% faster until month end. Each 1,000 connected ground GPUs need 2 extra MW. The December vote counts boosted output.</p>${row('While boosted', on.load + ' / ' + on.available + ' MW', on.load > on.available ? 'bad' : '')}${row('Overtime • −4 approval', money(-on.overtime))}${row(s.overdrive ? 'Switching off' : 'Switching on', signed(after.gpus - t.gpus) + ' GPUs · ' + income(after.net - t.net) + ' net', financial(after.net - t.net))}${dispatch && t.rushCash < 0 && after.rushCash > 0 ? '' : btn('drive', s.overdrive ? 'Switch off' : 'Run hot this month', !t.racks)} </article>`
 }
 export function panel(id: string, s: State, t: Stats, opts: Options, selected?: Building, result = '') {
   const sc = scenarios[s.scenario]
@@ -221,6 +225,102 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
   const path =
     selected && (id === 'site' || id === 'connection') ? route(s, t, opts.world, selected) : undefined
   switch (id) {
+    case 'projects': {
+      const parking = s.actions.paved
+      return section(
+        'County projects',
+        `<p class="works-budget">${sc.name} · ${money(s.cash)} · ${t.support}% approval</p>
+        <button data-a="cemetery" class="lot-card"><canvas width="142" height="106" data-lot="${parking ? 'paved' : 'cemetery'}"></canvas><div><small>Plot 14</small><h2>${parking ? 'Memorial parking' : 'Lutheran cemetery'}</h2><p>${parking ? money(t.parking) + ' a month from parking.' : 'Pave four plots for parking or construction.'}</p></div>${icon('arrow')}</button>
+        <button data-a="launchpad" class="lot-card"><canvas width="142" height="${s.actions.pad ? 160 : 106}" data-lot="${s.actions.pad ? 'pad' : 'playground'}"></canvas><div><small>${s.actions.pad ? 'Mission control' : 'County playground'}</small><h2>${s.actions.pad ? 'Orbital data center' : 'Build a launchpad'}</h2><p>${s.actions.pad ? number(t.orbital) + ' GPUs in orbit. ' + (s.actions.modules === 3 ? 'Station complete.' : launchBlock(s, t) || 'Ready to launch.') : 'Replace the swings. Send a data center into orbit.'}</p></div>${icon('arrow')}</button>
+        <p class="note">Select either site on the map or press P to return here.</p>`,
+      )
+    }
+    case 'cemetery': {
+      const done = s.actions.paved
+      const hall = done && t.parking === 4000 ? quote(s, t, opts.world, lot(s, 'cemetery')) : undefined
+      const construct = !t.parking
+        ? '<p>All four spaces are occupied. The meter reader still comes by.</p>'
+        : !hall
+          ? '<p>Select a tool and build on any empty space.</p>'
+          : hall.error
+            ? `<p>Data hall · ${hall.error}</p>`
+            : btn('onlot', 'Build a data hall · ' + money(hall.cost), false, 'primary')
+      const choice = (memorial: boolean) => {
+        const cost = pavingPrice(memorial)
+        const loss = memorial ? 4 : 14
+        const after = clamp(Math.max(0, s.approval - loss) + t.units('park') * 4, 0, 100)
+        return btn(
+          'pave:' + (memorial ? 1 : 0),
+          `${memorial ? 'Pave with a memorial garden' : 'Pave over the cemetery'} · ${money(cost)}<span>Approval ${t.support}% → ${after}%${after < t.limit ? ' · Hall permits will freeze' : ''}</span>`,
+          cost > s.cash,
+          memorial ? 'choice' : 'choice warn',
+        )
+      }
+      return section(
+        done ? 'Memorial parking' : 'Plot 14',
+        `<div class="lot-card"><canvas width="142" height="106" data-lot="${done ? 'paved' : 'cemetery'}"></canvas><div><small>${done ? 'Family of Plot 14' : 'Lutheran cemetery'}</small><p>${done ? (done === 2 ? notices.memorial : notices.paved) : 'The deed promises a quiet spot in perpetuity. The county attorney has circled “quiet.”'}</p></div></div>
+        ${done ? row('Meter revenue', money(t.parking) + ' / mo', 'good') : row('Cash available', money(s.cash))}
+        <p>Each empty plot earns $1,000 a month. You can build on all four paved plots. Occupied plots lose their parking fees.</p>
+        ${done ? construct : choice(false) + choice(true)}
+        ${stack(btn('find:cemetery', 'Show on map') + btn('projects', 'All projects'))}`,
+      )
+    }
+    case 'launchpad':
+    case 'arrived': {
+      const count = s.actions.modules || 0
+      const pad = s.actions.pad
+      const f = flights[count]
+      const prev = flights[count - 1]
+      const line = padLine(s, t, opts.world)
+      const block = launchBlock(s, t)
+      const net =
+        f && pad && t.padLive
+          ? compute({ ...s, actions: { ...s.actions, modules: count + 1 } }).net - t.net
+          : 0
+      const shortage = t.load + 2 - t.available
+      const buy = (swings: boolean) => {
+        const total = padPrice(swings) + line.cost
+        const after = clamp(Math.max(0, s.approval - (swings ? 1 : 10)) + t.units('park') * 4, 0, 100)
+        return btn(
+          'pad:' + (swings ? 1 : 0),
+          `${swings ? 'Build and replace the swings' : 'Build on the playground'} · ${money(total)}<span>With first flight ${money(total + flights[0].price)}${total + flights[0].price > s.cash ? ' · Short ' + money(total + flights[0].price - s.cash) : ''}</span><span>Approval ${t.support}% → ${after}%${after < t.limit ? ' · Hall permits will freeze' : ''}</span>`,
+          !!line.error || total > s.cash,
+          swings ? 'choice' : 'choice warn',
+        )
+      }
+      const orbit = `<div class="orbit"><canvas width="280" height="110" id="orbit" aria-label="Orbital data center • ${count} modules"></canvas><small>Low Earth orbit</small><b>${number(t.orbital)} GPUs</b></div>`
+      const repair = !t.padLive
+        ? line.error
+          ? `<p class="bad">${line.error} Clear a path to the grid.</p>`
+          : btn('pad:2', 'Reconnect launchpad · ' + money(line.cost), line.cost > s.cash, 'primary') +
+            (line.cost > s.cash ? btn('finance', 'Visit the bank') : '')
+        : ''
+      const action = !f
+        ? '<p class="good">The station has all three modules.</p>' + repair
+        : repair ||
+          `<h3>Flight ${count + 1} · ${f.name}</h3>${row('Server module · +1,500 GPUs', money(f.price))}${row('Change in monthly profit at current rates', income(net), financial(net))}
+       ${btn('launch', block || 'Launch module · ' + money(f.price), !!block, 'primary')}
+       ${block ? (s.actions.nextFlight > s.month ? btn('month', 'Run to month end') : t.load > t.available ? btn('status', 'Check the grid') : btn('finance', 'Visit the bank')) : ''}`
+      return section(
+        pad ? 'Mission control' : 'Playground launchpad',
+        pad
+          ? `${orbit}
+        <p class="quote">“${prev ? prev.quote : (pad === 2 ? notices.swings : notices.pad).slice(1, -1)}” <b>— ${prev ? prev.by : pad === 2 ? 'School principal' : 'County clerk'}</b></p>
+        ${row('Cash available', money(s.cash))}${action}
+        <p class="note">Each module costs $12,000 per month. Solar panels and radiators keep the servers online through grid cuts. They fill orders, run research and count toward the charter. Flights are two months apart.</p>
+        ${row('Launchpad', t.padLive ? '2 MW · $1,500 / mo' : 'Disconnected', t.padLive ? '' : 'bad')}
+        ${stack(btn('find:playground', 'Show launchpad') + btn('projects', 'All projects'))}`
+          : `<div class="lot-card"><canvas width="142" height="106" data-lot="playground"></canvas><div><small>Parks department</small><p>The sign says ages 5 to 12. The launch crew has requested a waiver.</p></div></div>
+        <p>Build a launchpad on the playground. The first flight costs another ${money(flights[0].price)} and puts 1,500 solar-powered GPUs in orbit.</p>
+        ${row('Cash available', money(s.cash))}${row('Launchpad upkeep', '2 MW · $1,500 / mo')}
+        ${line.error ? `<p class="bad">${line.error} Clear a path to the grid.</p>` : row('Power line included · ' + poles(line.list.length), money(line.cost))}
+        ${shortage > 0 ? `<p class="bad">The pad will put you ${number(shortage)} MW over capacity. Add power before launch.</p>` : ''}
+        ${buy(false)}${buy(true)}<p class="note">The school will take replacement swings across town.</p>
+        ${padPrice(true) + line.cost + flights[0].price > s.cash ? btn('finance', 'Visit the bank') : ''}
+        ${stack(btn('find:playground', 'Show on map') + btn('projects', 'All projects'))}`,
+      )
+    }
+
     case 'connection': {
       if (!selected || !path) return ''
       const b = selected
@@ -341,6 +441,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
       return section(
         'Field guide',
         `<h2>Your first expansion</h2><p>Choose Data hall. Place it on the marked plot by the yellow substation. You can also select your current hall to add a floor.</p>
+   <h3>County projects</h3><p>Press P or select the rocket in the toolbar. You can pave the cemetery for parking or build a launchpad on the playground. Send up to three server modules into low Earth orbit.</p>${btn('projects', 'County projects')}
    <h3>Power</h3><p>Lay lines from the regional tower or any connected substation. Drag to run several poles. Facilities need direct edge contact with a live pole, substation or grid. Buildings do not pass power along.</p>
    <p>Every substation level handles ${s.policies.includes('island') ? 25 : 20} MW. Your grid allocation and generators supply the power. The smaller of those limits sets your capacity. A shortage slows all halls.</p>
    <h3>Orders</h3><p>Unbooked GPUs sell automatically. Billionaires pay more, but they sometimes walk away. A default costs one invoice and ties up the racks for another month. A missing GPU costs ${money(t.fine)} each month. Orders get priority in signing order.</p>
@@ -398,6 +499,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
       return section(
         'Politics',
         `<div class="person">${port(8)}<div><small>County council</small><h2>Mayor Dot Vanderhoof</h2></div></div>
+    ${btn('projects', 'County projects · Cemetery & launchpad')}
     ${row('Public approval', t.support + '%')}${row('Grid allocation', s.quota + ' MW')}${row('Cash available', money(s.cash))}
     ${row('Permit threshold', t.limit + '%', t.support >= t.limit ? 'good' : 'bad')}
     ${row('Substation limit', t.transformer + ' MW')}${row('Park noise reduction', String(t.buffer))}${row('Noise penalty', Math.min(4, Math.ceil(t.noise / 3)) + ' points / mo')}
@@ -437,7 +539,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
         max = Math.max(1, ...bars.map((v) => Math.abs(v.net)))
       return section(
         'Finances',
-        `<h3>Monthly forecast</h3>${t.heating ? row('Heat sales', money(t.heating), 'good') : ''}${row('Contract sales', money(t.sales), 'good')}${row('Spot sales • ' + number(t.free) + ' × ' + money(t.price), money(t.spot), 'good')}
+        `<h3>Monthly forecast</h3>${t.parking ? row('Metered parking', money(t.parking), 'good') : ''}${t.spaceCost ? row('Space program', money(-t.spaceCost)) : ''}${t.heating ? row('Heat sales', money(t.heating), 'good') : ''}${row('Contract sales', money(t.sales), 'good')}${row('Spot sales • ' + number(t.free) + ' × ' + money(t.price), money(t.spot), 'good')}
    ${s.rush ? row('Rush batch • ' + number(t.rushUnits) + ' GPUs', money(t.rushCash), financial(t.rushCash)) : ''}${t.overtime ? row('Overtime', money(-t.overtime)) : ''}${row('Electricity', money(-t.power))}${row('Operations and staff', money(-t.upkeep))}${row('Shortfall penalties', money(-t.fines))}${row('Loan interest', money(-t.interest))}
    ${row('Net profit', money(t.net), 'total ' + financial(t.net))}
    ${bars.length ? `<h3>Net profit • last ${bars.length} mo</h3><div class="graph">${bars.map((v) => `<div title="${money(v.net)}" style="height:${Math.max(1, (Math.abs(v.net) / max) * 100)}%;background:${v.net >= 0 ? '#519c6b' : '#cc5142'}"></div>`).join('')}</div>` : ''}
@@ -454,8 +556,9 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
         `${t.offline ? btn('repair', 'Connect a site', false, 'primary') : t.load > t.transformer ? btn('inspect:substation', 'Inspect substation', false, 'primary') : t.cooling < t.racks * 1000 ? btn('inspect:cooling', 'Inspect cooling tower', false, 'primary') : t.load > t.available ? btn('suggest:wind', 'Place a wind farm', false, 'primary') : ''}<h3>Power • ${weather[s.weather]}</h3>
     ${row('Grid allocation', s.quota + ' MW')}${row('Available from utility', t.supply + ' MW')}${row('Local generation', t.renewable + ' MW')}${row('Battery reserve', t.units('battery') * 4 + ' MW')}
     ${row('Substation limit', t.transformer + ' MW')}${row('Load / available', t.load + ' / ' + t.available + ' MW', 'total ' + (t.load > t.available ? 'bad' : 'good'))}${!t.offline && t.available === t.transformer ? '<p class="note">The substation limit sets your capacity. Upgrade a substation to use more power.</p>' : ''}
-    <h3>Hardware</h3>${row('Installed GPUs', number(s.buildings.filter((b) => b.kind === 'hall').reduce((n, b) => n + (b.level + Number(b.refit === 'dense')) * 1000, 0)))}
-    ${row('Cooling capacity', number(t.cooling) + ' GPUs')}${row('GPUs online', number(t.gpus))}${t.idle ? row('Client equipment removal', number(t.idle) + ' GPUs', 'bad') : ''}${row('In research', number(t.research))}${row('Disconnected sites', String(t.offline))}
+    <h3>Hardware</h3>${row('Ground racks', number(s.buildings.filter((b) => b.kind === 'hall').reduce((n, b) => n + (b.level + Number(b.refit === 'dense')) * 1000, 0)))}
+    ${s.actions.pad ? row('Launchpad', t.padLive ? '2 MW' : 'Disconnected', t.padLive ? '' : 'bad') + row('In orbit', number(t.orbital) + ' GPUs') + btn('launchpad', 'Mission control') : ''}
+    ${row(t.orbital ? 'Ground cooling capacity' : 'Cooling capacity', number(t.cooling) + ' GPUs')}${row('GPUs online', number(t.gpus))}${t.idle ? row('Client equipment removal', number(t.idle) + ' GPUs', 'bad') : ''}${row('In research', number(t.research))}${row('Disconnected sites', String(t.offline))}
     <p>${t.offline ? 'Run lines from the grid to the red markers. ' : ''}${t.load > t.transformer ? 'Upgrade a substation. ' : t.load > t.available ? 'Build generators or ask the council for more power. ' : ''}${t.cooling < t.racks * 1000 ? 'Add a cooling tower. ' : ''}${t.committed > t.gpus - t.idle ? 'Upgrade a hall to fill your orders. ' : ''}${t.support < t.limit ? 'Fund the county fair to restore permits. ' : ''}</p>
     ${t.offline ? btn('locate', 'Find disconnected site', false, 'primary') : ''}${btn('power', 'Show power grid', false, 'primary')}${operations(s, t)}${btn('council', 'Visit council')}`,
       )
