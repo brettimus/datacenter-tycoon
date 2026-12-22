@@ -1,3 +1,4 @@
+import {projects, advanceResearch, risk, type Study} from './research.ts'
 import {N, pos, random, type Tile} from './world.ts'
 import {connect} from './network.ts'
 import {events, clients} from './press.ts'
@@ -25,7 +26,7 @@ export const scenarios=[
  {name:'Free play',blurb:'A generous grant, unlimited time and no bankruptcy. Experiment with the entire county.',cash:10000000,grid:160,approval:90,target:0,months:0,orders:3}
 ]
 export type State={
- version:1,scenario:number,month:number,day:number,cash:number,approval:number,quota:number,price:number,debt:number,
+ version:1,study?:Study,scenario:number,month:number,day:number,cash:number,approval:number,quota:number,price:number,debt:number,
  buildings:Building[],cleared:number[],offers:Order[],orders:Order[],log:string[],history:{net:number,cash:number,gpus:number}[],
  event:number,agenda:number[],seed:number,completed:number,won:boolean,lost:string,extended:boolean,
  actions:Record<string,number>,policies:string[],weather:number,market:number,rank:number,fees:number,earned:number
@@ -73,34 +74,39 @@ export function compute(s:State){
  const units=(kind:Kind)=>s.buildings.reduce((n,b)=>n+(b.kind===kind&&online(b)?b.level:0),0)
  const policy=(k:string)=>s.policies.includes(k)
  const halls=units('hall'),solar=units('solar'),wind=units('wind'),batteries=units('battery')
- const renewable=solar*(s.weather===1?6:s.weather===2?2:4)+wind*(s.weather===2?9:s.weather===1?3:6)
- const supply=Math.max(0,s.quota-(s.weather===3?10:0))
- const transformer=20*units('substation')
+ const renewable=solar*((policy('tracking')?2:0)+(s.weather===1?6:s.weather===2?2:4))+wind*(s.weather===2?9:s.weather===1?3:6)
+ const supply=Math.max(0,s.quota-(s.weather===3?(policy('island')?2:10):0))
+ const transformer=(policy('island')?25:20)*units('substation')
  const available=Math.min(transformer,supply+renewable+batteries*4)
- const load=s.buildings.reduce((n,b)=>n+(online(b)?catalog[b.kind][3]*b.level:0),0)-(policy('efficient')?halls:0)
+ const load=s.buildings.reduce((n,b)=>n+(online(b)?catalog[b.kind][3]*b.level:0),0)-(policy('efficient')?halls:0)-(policy('fans')?units('cooling')*.5:0)
  const cooling=units('cooling')*(s.scenario===1?1000:2000)+(policy('liquid')?units('cooling')*1000:0)
  const fraction=load?Math.min(1,available/load):1
  const gpus=Math.floor(Math.min(1000*halls,cooling)*fraction/10)*10
- const price=Math.round(s.market*s.price/100*(1+Math.min(.5,.1*units('office'))))
+ const price=(policy('batch')?12:0)+Math.round(s.market*s.price/100*(1+Math.min(.5,.1*units('office'))))
  const utility=Math.max(0,Math.min(supply,Math.min(load,available)-renewable))
  const power=utility*(s.scenario===2?1410:1050)
  const upkeep=s.buildings.reduce((n,b)=>n+catalog[b.kind][4]*b.level,0)+2500
  const interest=Math.round(s.debt*.012)
+ const fine=policy('broker')?8:25
+ const heating=policy('loops')?Math.floor(gpus*1.2):0
  let free=gpus,sales=0,fines=0
  const delivery=s.orders.map(o=>{
    const served=Math.min(o.qty,free)
    free-=served
    sales+=served*o.rate
-   fines+=(o.qty-served)*25
+   fines+=(o.qty-served)*fine
    return served
  })
- const spot=free*price,net=spot+sales-fines-power-upkeep-interest
+ const required=s.study?projects[s.study.index].units:0
+ const research=free>=required?required:0
+ free-=research
+ const spot=free*price,net=spot+sales+heating-fines-power-upkeep-interest
  const committed=s.orders.reduce((n,o)=>n+o.qty,0)
  const offline=s.buildings.filter(b=>!online(b)).length
  const limit=policy('permit')?15:30
  const support=clamp(s.approval+units('park')*4,0,100)
  const noise=Math.max(0,halls+wind-units('park')*2-(policy('quiet')?6:2))
- return {taken,live,online,mask,count,units,halls,cooling,renewable,transformer,available,load,gpus,price,utility,power,upkeep,interest,free,sales,fines,delivery,spot,net,committed,offline,support,noise,supply,limit}
+ return {research,heating,fine,taken,live,online,mask,count,units,halls,cooling,renewable,transformer,available,load,gpus,price,utility,power,upkeep,interest,free,sales,fines,delivery,spot,net,committed,offline,support,noise,supply,limit}
 }
 export type Stats=ReturnType<typeof compute>
 export function quote(s:State,t:Stats,world:Tile[],b:Building){
@@ -226,12 +232,14 @@ export function settle(s:State){
  s.month++
  s.day=1
  s.cash+=t.net
- s.earned+=t.sales+t.spot
+ s.earned+=t.sales+t.spot+t.heating
  s.fees+=t.fines
  s.history.push({net:t.net,cash:s.cash,gpus:t.gpus})
  if(s.history.length>120)s.history.shift()
- s.approval=clamp(s.approval-Math.min(4,Math.ceil(t.noise/3))-(t.fines?2:0)+(t.noise===0&&t.support<65?1:0),0,100)
+ s.approval=clamp(s.approval+(t.heating?1:0)-Math.min(4,Math.ceil(t.noise/3))-(t.fines?2:0)+(t.noise===0&&t.support<65?1:0),0,100)
  const notices:string[]=[]
+ const lab=advanceResearch(s,t)
+ if(lab)notices.push(lab)
  s.orders=s.orders.filter((o,i)=>{
    o.left--
    if(t.delivery[i]===o.qty)o.good++
@@ -242,7 +250,7 @@ export function settle(s:State){
      }else notices.push(clients[o.client].company+' closed a short order. No completion credit.')
      return false
    }
-   if(rnd(s)<o.risk/100){
+   if(rnd(s)<risk(s,o.risk)/100){
      notices.push(clients[o.client].twist)
      return false
    }
@@ -250,7 +258,7 @@ export function settle(s:State){
  })
  s.weather=[0,0,0,1,1,2,2,3][Math.floor(rnd(s)*8)]
  s.market=Math.round(24+rnd(s)*14)
- if(s.weather===3)notices.push('Grid cuts • 10 MW unavailable this month.')
+ if(s.weather===3)notices.push('Grid cuts • '+(s.policies.includes('island')?2:10)+' MW unavailable this month.')
  if(s.month%3===0)refresh(s)
  if(s.month%12===0){
    const win=compute(s).support>=55
