@@ -19,10 +19,10 @@ export const kinds=Object.keys(catalog) as Kind[]
 export type Building={kind:Kind,x:number,y:number,level:number}
 export type Order={id:number,client:number,qty:number,rate:number,risk:number,left:number,good:number}
 export const scenarios=[
- {name:'Pell Junction',blurb:'A riverside town with a spare substation. Build a campus and keep your neighbors on side.',cash:480000,grid:24,approval:68,target:8000,months:60},
- {name:'Dry Fork',blurb:'The drought cut the grid allowance. Cooling towers run at half capacity.',cash:365000,grid:14,approval:58,target:6000,months:48},
- {name:'Ironwood',blurb:'A hostile council, high rates and a rush to deliver 12,000 GPUs before the next election.',cash:515000,grid:20,approval:45,target:12000,months:48},
- {name:'Free play',blurb:'A generous grant, unlimited time and no bankruptcy. Experiment with the entire county.',cash:10000000,grid:160,approval:90,target:0,months:0}
+ {name:'Pell Junction',blurb:'A riverside town with a spare substation. Build a campus and keep your neighbors on side.',cash:480000,grid:24,approval:68,target:8000,months:48,orders:3},
+ {name:'Dry Fork',blurb:'The drought cut the grid allowance. Cooling towers run at half capacity.',cash:365000,grid:14,approval:58,target:8000,months:36,orders:6},
+ {name:'Ironwood',blurb:'A hostile council, high rates and a rush to deliver 12,000 GPUs before the next election.',cash:515000,grid:20,approval:45,target:14000,months:36,orders:9},
+ {name:'Free play',blurb:'A generous grant, unlimited time and no bankruptcy. Experiment with the entire county.',cash:10000000,grid:160,approval:90,target:0,months:0,orders:3}
 ]
 export type State={
  version:1,scenario:number,month:number,day:number,cash:number,approval:number,quota:number,price:number,debt:number,
@@ -260,7 +260,7 @@ export function settle(s:State){
  notices.forEach(msg=>record(s,msg))
  const sc=scenarios[s.scenario]
  const now=compute(s)
- if(!s.won&&sc.target&&now.gpus>=sc.target&&s.completed>=3&&now.support>=60&&t.net>0){
+ if(!s.won&&sc.target&&s.month%12===0&&now.gpus>=sc.target&&s.completed>=sc.orders&&now.support>=60&&t.net>0){
     s.won=true
     record(s,'County charter secured. '+sc.name+' voted to keep the campus.')
  }
@@ -277,7 +277,7 @@ export function objectives(s:State,t:Stats){
    {title:'Double capacity',detail:'Bring 2,000 GPUs online',value:t.gpus,max:2000,reward:25000},
    {title:'Land a contract',detail:'Sign your first GPU order',value:s.orders.length+s.completed,max:1,reward:15000},
    {title:'Make your own power',detail:'Supply 4 MW from renewables',value:t.renewable,max:4,reward:20000},
-   {title:'Deliver the goods',detail:'Complete three contracts',value:s.completed,max:3,reward:45000},
+   {title:'Deliver the goods',detail:'Complete '+sc.orders+' contracts',value:s.completed,max:sc.orders,reward:45000},
    {title:'Earn the charter',detail:'Meet the county targets',value:s.won?1:0,max:1,reward:100000}
  ].slice(0,sc.target?5:4)
 }
