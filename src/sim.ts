@@ -580,7 +580,7 @@ export function settle(s: State) {
     s.approval +
       (t.heating ? 1 : 0) -
       Math.min(4, Math.ceil(t.noise / 3)) -
-      (t.fines ? 2 : 0) +
+      (t.fines ? 2 : 0) - (t.overtime ? 4 : 0) +
       (t.noise === 0 && t.support < 65 ? 1 : 0),
     0,
     100,
