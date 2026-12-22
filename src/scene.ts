@@ -76,8 +76,12 @@ export class Scene {
     this.resize()
   }
   resize() {
-    this.canvas.width = Math.ceil(innerWidth / this.zoom)
-    this.canvas.height = Math.ceil(innerHeight / this.zoom)
+    // Mobile Chromium can repeat the initial resize after startup. Setting either
+    // dimension, even to its current value, clears every pixel on the canvas.
+    const width = Math.ceil(innerWidth / this.zoom)
+    const height = Math.ceil(innerHeight / this.zoom)
+    if (this.canvas.width !== width) this.canvas.width = width
+    if (this.canvas.height !== height) this.canvas.height = height
   }
   scale(by: number, px = innerWidth / 2, py = innerHeight / 2) {
     const z = this.zoom

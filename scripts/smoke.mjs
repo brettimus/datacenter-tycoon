@@ -54,6 +54,7 @@ async function play(browser, { name, width, height, touch, cross }) {
     await page.clock.install({ time: new Date('2026-01-01T10:00:00Z') })
     await page.clock.pauseAt(new Date('2026-01-01T10:00:02Z'))
     await page.goto(url)
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')))
     const firstFrame = await page.locator('#map').evaluate((canvas) => {
       const ctx = canvas.getContext('2d')
       return new Set(new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer)).size
