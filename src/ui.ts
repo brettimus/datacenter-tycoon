@@ -47,7 +47,7 @@ export function hud(s:State,t:Stats,g:Scene,speed:number,audio:boolean){
   ${issue?`<button data-a="status" class="alert">! &nbsp;${issue}</button>`:''}
  </aside>
  <nav class="panel offices">
-   ${['contracts','council','finance'].map((a,i)=>`<button data-a="${a}">${icon(a)}<span>${['Contracts','Politics','Finances'][i]}</span>${!i&&s.offers.length?`<b>${s.offers.length}</b>`:''}</button>`).join('')}
+   ${['contracts','council','finance'].map((a,i)=>`<button data-a="${a}" aria-label="${['Contracts','Politics','Finances'][i]}">${icon(a)}<span>${['Contracts','Politics','Finances'][i]}</span>${!i&&s.offers.length?`<b>${s.offers.length}</b>`:''}</button>`).join('')}
  </nav>
  <div class="panel time">
    <button class="date" data-a="news">${icon('calendar')}<span id="date">${date(s)}</span></button>
@@ -57,7 +57,7 @@ export function hud(s:State,t:Stats,g:Scene,speed:number,audio:boolean){
    ${tools.map((k,i)=>`<button class="tool ${tool===k?'active':''}" data-a="tool:${k}" aria-label="${toolName(k)}" aria-pressed="${tool===k}" data-tip="${k==='select'?'Inspect or upgrade a site':k==='remove'?'Remove a site for salvage':toolName(k)+' • '+money(catalog[k][1])+' • '+catalog[k][2]+'×'+catalog[k][2]}">${icon(k)}<span>${k==='line'?'Power line':k==='remove'?'Bulldoze':toolName(k)}</span></button>`).join('')}
  </div>
  <div class="view panel">${util('layer','layers',g.layer==='normal'?'Show power grid':g.layer==='power'?'Show plots':'Normal view',g.layer!=='normal')}${util('home','home','Center campus')}${util('out','minus','Zoom out')}${util('in','plus','Zoom in')}</div>
- ${tool==='select'?'':`<div class="hint"><b>${toolName(tool)} ${tool==='remove'?'':money(catalog[tool][1])}</b> ${tool==='remove'?'Select a site to remove it.':tool==='line'?'Drag across plots to lay a line.':catalog[tool][4]!==600?'Build on a highlighted plot to connect.':'Place on open ground.'}<button data-a="tool:select" aria-label="Cancel construction">×</button></div>`}`
+ ${tool==='select'?'':`<div class="hint"><b>${toolName(tool)} ${tool==='remove'?'':money(catalog[tool][1])}</b> ${tool==='remove'?'Select a site to remove it.':tool==='line'?'Drag across plots to lay a line.':tool!=='park'?'Build on a highlighted plot to connect.':'Place on open ground.'}<button data-a="tool:select" aria-label="Cancel construction">×</button></div>`}`
 }
 export type Options={audio:boolean,music:boolean,reduced:boolean,slot:string}
 export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,result=''){
@@ -100,7 +100,7 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
     return `<article><div class="person">${port(o.client)}<div><small>${v.company}</small><h2>${v.name}</h2></div></div>
      <p>“${v.pitch}”</p>${row(number(o.qty)+' GPUs × '+money(o.rate),money(o.rate*o.qty)+' / mo')}
      ${row(o.left+' months',o.risk+'% monthly default risk')}
-     ${btn('sign:'+o.id,shortfall>0?'Overbook by '+number(shortfall)+' GPUs':'Sign contract',false,shortfall>0?'warn':'primary')}</article>`
+     ${btn('sign:'+o.id,shortfall>0?'Overbook by '+number(shortfall)+' GPUs • '+money(shortfall*25)+' / mo penalty':'Sign contract',false,shortfall>0?'warn':'primary')}</article>`
    }).join(''):'<p>All offers signed. New offers arrive each quarter.</p>'}`)
  case 'council':
    return section('Politics',`<div class="person">${port(8)}<div><small>County council</small><h2>Mayor Dot Vanderhoof</h2></div></div>

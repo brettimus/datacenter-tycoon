@@ -75,10 +75,13 @@ export class Scene{
  coord(px:number,py:number){
    const x=(px*this.canvas.width/innerWidth+this.left)/32-N
    const y=(py*this.canvas.height/innerHeight+this.top)/16-1
-   return {x:Math.round((y+x)/2),y:Math.round((y-x)/2)}
+   const two=this.tool!=='select'&&this.tool!=='remove'&&catalog[this.tool][2]===2
+   const snap=two?Math.floor:Math.round
+   return {x:snap((y+x)/2),y:snap((y-x)/2)}
  }
  hit(s:State,t:Stats,px:number,py:number){
    const {x,y}=this.coord(px,py)
+   if(x<0||y<0||x>=N||y>=N)return
    const hit=t.taken.get(pos(x,y))
    const u=px/this.zoom+this.left,v=py/this.zoom+this.top
    let found=hit,best=hit?center(hit)[1]:0
@@ -91,8 +94,13 @@ export class Scene{
    return found
  }
  plan(s:State,t:Stats){
-   const p=this.pointer,k=this.tool
+   let p=this.pointer
+   const k=this.tool
    if(!p||k==='select'||k==='remove')return {list:[],error:'',cost:0}
+   if(k==='hall'&&s.rank===0&&Math.abs(p.x-21)+Math.abs(p.y-23)===1){
+     const suggested={kind:k,x:21,y:23,level:1} as const
+     if(!quote(s,t,this.world,suggested).error&&quote(s,t,this.world,{...p,kind:k,level:1}).error)p=suggested
+   }
    const list=k==='line'&&this.wire?run(this.wire,p).filter(b=>t.taken.get(pos(b.x,b.y))?.kind!=='line'):[{kind:k,...p,level:1}]
    let error='',cost=0
    for(const b of list){
@@ -172,7 +180,7 @@ export class Scene{
    }
    scene.sort((a,b)=>a.y-b.y)
    for(const o of scene)o.render()
-   if(mode==='hall'&&s.rank===0&&!t.taken.has(pos(21,23))){
+   if(mode==='hall'&&s.rank===0&&!quote(s,t,this.world,{kind:'hall',x:21,y:23,level:1}).error){
      const [x,y]=point(21.5,23.5)
      diamond(c,x,y,64,'#ffffcb4d','#fffed2')
      c.fillStyle='#fffdd9';c.fillRect(x-7,y-2,14,4);c.fillRect(x-2,y-7,4,14)
