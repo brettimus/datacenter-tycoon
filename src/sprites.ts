@@ -588,7 +588,7 @@ function paint(kind: string, level: number, powered: boolean, mask: number, phas
   const canvas = document.createElement('canvas')
   const large = kind === 'grid' || kind === 'hall' || kind === 'substation' || kind === 'solar'
   const pole = kind === 'line'
-  const dx = large ? 72 : pole ? 21 : 36
+  const dx = large ? 72 : pole ? 23 : 44
   const dy = pole ? 40 : large ? 76 : 85
   canvas.width = dx * 2
   canvas.height = dy + (large ? 34 : pole ? 12 : 18)
