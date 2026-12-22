@@ -1,6 +1,7 @@
 // Exercise the campaign through the same actions available to a player.
 // Run "node scripts/campaign.mjs 100" to compare cautious and speculative bidding.
 // The planner reads public offers, balances and choices, never the event deck or seed.
+import { learn } from '../src/guide.ts'
 import { pathToFileURL } from 'node:url'
 import { events } from '../src/press.ts'
 import {
@@ -21,12 +22,16 @@ import { makeWorld } from '../src/world.ts'
 const policy = (id) => policies.findIndex((p) => p.id === id)
 const score = (c) => (c.cash ?? 0) + (c.approval ?? 0) * 4500 + (c.grid ?? 0) * 4500 + (c.demand ?? 0) * 1000
 
-export function runCampaign(scenario, seed, speculative = false) {
+export function runCampaign(scenario, seed, speculative = false, beforeClose) {
   const state = start(scenario, seed)
   const world = makeWorld(scenario)
   const target = scenarios[scenario].target / 1000
   if (!target) throw new Error('Free play has no deadline.')
-  const reward = () => check(state, compute(state))
+  const reward = () => {
+    const t = compute(state)
+    check(state, t)
+    learn(state, t)
+  }
   const build = (kind, x, y) => () => place(state, compute(state), world, { kind, x, y, level: 1 })
   const improve = (x, y) => () =>
     upgrade(
@@ -92,6 +97,7 @@ export function runCampaign(scenario, seed, speculative = false) {
         reward()
       }
     }
+    beforeClose?.(state)
     settle(state)
     reward()
   }

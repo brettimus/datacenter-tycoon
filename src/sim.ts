@@ -1,3 +1,4 @@
+import { payment, closeRush, type Call, type Rush, type Receipt } from './rush.ts'
 import { projects, advanceResearch, risk, type Study } from './research.ts'
 import { N, pos, random, type Tile } from './world.ts'
 import { connect } from './network.ts'
@@ -25,8 +26,15 @@ export const catalog = {
   solar: ['Solar farm', 55000, 2, 0, 450, 'Supplies up to 6 MW in sunny months. Connect to the grid.'],
   wind: ['Wind farm', 79000, 1, 0, 750, 'Generates 3–9 MW depending on wind. Neighbors object to turbines.'],
   battery: ['Battery', 46000, 1, 0, 300, 'Buffers 4 MW during grid cuts and demand spikes.'],
-  park: ['Park', 19000, 1, 0, 600, 'Offsets noise. Adds 4 points of approval while it stays open.'],
-  office: ['Office', 72000, 1, 1, 1800, 'Sales staff raise spot prices by 10% per office level, up to 50%.'],
+  park: ['Park', 19000, 1, 0, 600, 'Adds 4 approval. Absorbs 3 noise beside a hall or turbine, 1 elsewhere.'],
+  office: [
+    'Office',
+    72000,
+    1,
+    1,
+    1800,
+    'Raises spot prices by 10% per level, up to 50%. Staff can negotiate a smaller order each quarter.',
+  ],
   grid: [
     'Regional grid',
     0,
@@ -38,7 +46,13 @@ export const catalog = {
 } as const
 export type Kind = keyof typeof catalog
 export const kinds = Object.keys(catalog) as Kind[]
-export type Building = { kind: Kind; x: number; y: number; level: number }
+export type Building = {
+  kind: Kind
+  x: number
+  y: number
+  level: number
+  refit?: 'dense' | 'quiet' | 'efficient'
+}
 export type Order = {
   id: number
   client: number
@@ -93,6 +107,10 @@ export const scenarios = [
 export type State = {
   version: 1
   study?: Study
+  call?: Call
+  rush?: Rush
+  receipt?: Receipt
+  overdrive?: boolean
   scenario: number
   month: number
   day: number
@@ -197,6 +215,15 @@ export function start(scenario = 0, seed = Date.now() % 1000000): State {
   return s
 }
 const masks = [-N, 1, N, -1]
+export function parkBuffer(taken: Map<number, Building>, x: number, y: number) {
+  return masks.some((d) => {
+    const i = pos(x, y) + d
+    const k = taken.get(i)?.kind
+    return Math.abs((i % N) - x) <= 1 && (k === 'wind' || k === 'hall')
+  })
+    ? 3
+    : 1
+}
 export function compute(s: State) {
   const cells = new Uint8Array(N * N)
   const taken = new Map<number, Building>()
@@ -233,14 +260,23 @@ export function compute(s: State) {
   const supply = Math.max(0, s.quota - (s.weather === 3 ? (policy('island') ? 2 : 10) : 0))
   const transformer = (policy('island') ? 25 : 20) * units('substation')
   const available = Math.min(transformer, supply + renewable + batteries * 4)
+  const custom = (id: Building['refit']) =>
+    s.buildings.filter((b) => b.kind === 'hall' && b.refit === id && online(b)).length
+  const dense = custom('dense')
+  const racks = halls + dense
+  const boost = s.overdrive ? racks : 0
   const load =
+    6 * dense -
+    5 * custom('efficient') +
+    boost * 2 +
     s.buildings.reduce((n, b) => n + (online(b) ? catalog[b.kind][3] * b.level : 0), 0) -
     (policy('efficient') ? halls : 0) -
     (policy('fans') ? units('cooling') * 0.5 : 0)
   const cooling =
     units('cooling') * (s.scenario === 1 ? 1000 : 2000) + (policy('liquid') ? units('cooling') * 1000 : 0)
-  const fraction = load ? Math.min(1, available / load) : 1
-  const gpus = Math.floor((Math.min(1000 * halls, cooling) * fraction) / 10) * 10
+  // Half-MW units and integral GPUs keep the numerator exact up to the final division.
+  const cap = Math.min(1000 * racks, cooling) * (s.overdrive ? 1.25 : 1)
+  const gpus = Math.floor((load > available ? (cap * available) / load : cap) / 10) * 10
   const idle = Math.min(gpus, s.defaults?.reduce((sum, d) => sum + d.qty, 0) || 0)
   const price =
     (policy('batch') ? 12 : 0) +
@@ -264,14 +300,25 @@ export function compute(s: State) {
   const required = s.study ? projects[s.study.index].units : 0
   const research = free >= required ? required : 0
   free -= research
+  // One-off work gets only unbooked GPUs. A partial batch consumes its
+  // reserved cycles but pays nothing and incurs the full cancellation fee.
+  const rushUnits = Math.min(free, s.rush?.qty || 0)
+  free -= rushUnits
+  const rushCash = s.rush ? payment(s.rush, rushUnits === s.rush.qty) : 0
+  const overtime = boost * 6000
   const spot = free * price,
-    net = spot + sales + heating - fines - power - upkeep - interest
+    net = spot + sales + heating + rushCash - overtime - fines - power - upkeep - interest
   const committed = s.orders.reduce((n, o) => n + o.qty, 0)
   const offline = s.buildings.filter((b) => !online(b)).length
   const limit = policy('permit') ? 15 : 30
   const support = clamp(s.approval + units('park') * 4, 0, 100)
-  const noise = Math.max(0, halls + wind - units('park') * 2 - (policy('quiet') ? 6 : 2))
+  const buffer = s.buildings.reduce((n, b) => n + (b.kind === 'park' ? parkBuffer(taken, b.x, b.y) : 0), 0)
+  const noise = Math.max(0, racks - 3 * custom('quiet') + wind - buffer - (policy('quiet') ? 6 : 2))
   return {
+    rushUnits,
+    rushCash,
+    overtime,
+    racks,
     idle,
     research,
     heating,
@@ -303,6 +350,7 @@ export function compute(s: State) {
     committed,
     offline,
     support,
+    buffer,
     noise,
     supply,
     limit,
@@ -466,9 +514,20 @@ function refresh(s: State) {
     })
   }
 }
-export function sign(s: State, id: number) {
-  const o = s.offers.find((v) => v.id === id)
+// Each quarter the sales desk can trade a lower rate for a four-month booking.
+// A smaller order retains the same client and default risk.
+export function counter(s: State, t: Stats, o: Order): Order | undefined {
+  if (!t.units('office') || s.actions.counter === 1 + Math.floor(s.month / 3) || o.qty < 500) return
+  const qty = Math.floor(Math.min(t.free, o.qty / 2) / 250) * 250
+  if (!qty) return
+  return { ...o, qty, rate: o.rate - 10, left: 4 }
+}
+export function sign(s: State, id: number, negotiate = false) {
+  const offer = s.offers.find((v) => v.id === id)
+  if (!offer) return false
+  const o = negotiate ? counter(s, compute(s), offer) : offer
   if (!o) return false
+  if (negotiate) s.actions.counter = 1 + Math.floor(s.month / 3)
   s.orders.push(o)
   s.actions.signed = 1
   s.offers = s.offers.filter((v) => v.id !== id)
@@ -500,7 +559,9 @@ export function localize(s: State, text: string) {
 }
 export const weather = ['Clear', 'Sun belt', 'High winds', 'Grid cuts']
 function drawEvent(s: State) {
-  const allowed = (i: number) => !events[i].counties || events[i].counties!.includes(s.scenario)
+  const allowed = (i: number) =>
+    (!events[i].counties || events[i].counties!.includes(s.scenario)) &&
+    (events[i].title !== 'The Ladder Truck' || s.buildings.some((b) => b.kind === 'hall' && b.level >= 3))
   const seasonal = (i: number) => !events[i].months || events[i].months!.includes(s.month % 12)
   const scope = ['Local', 'Business', 'Federal'][s.month / 3 - 1]
   const all = events.map((_, i) => i).filter(allowed)
@@ -538,23 +599,30 @@ export function settle(s: State) {
   s.month++
   s.day = 1
   s.cash += t.net
-  s.earned += t.sales + t.spot + t.heating
-  s.fees += t.fines
+  s.earned += t.sales + t.spot + t.heating + Math.max(0, t.rushCash)
+  s.fees += t.fines + Math.max(0, -t.rushCash)
   s.history.push({ net: t.net, cash: s.cash, gpus: t.gpus })
   if (s.history.length > 120) s.history.shift()
   s.approval = clamp(
     s.approval +
       (t.heating ? 1 : 0) -
       Math.min(4, Math.ceil(t.noise / 3)) -
-      (t.fines ? 2 : 0) +
+      (t.fines ? 2 : 0) -
+      (t.overtime ? 4 : 0) +
       (t.noise === 0 && t.support < 65 ? 1 : 0),
     0,
     100,
   )
   const notices: string[] = []
+  s.overdrive = false
+  const result = closeRush(s, t.rushCash)
+  if (result) notices.push(result)
   followUp(s, notices)
   const lab = advanceResearch(s, t)
-  if (lab) notices.push(lab)
+  if (lab) {
+    notices.push(lab)
+    if (!s.study) s.actions.labDone = 1
+  }
   s.orders = s.orders.filter((o, i) => {
     o.left--
     if (t.delivery[i] === o.qty) o.good++

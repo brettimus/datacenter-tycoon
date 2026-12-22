@@ -1,8 +1,12 @@
+import { clients } from './press.ts'
+import { advice, plot, learn, target } from './guide.ts'
+import { ring, takeRush } from './rush.ts'
+import { refit } from './refits.ts'
 import { earn, type Records } from './records.ts'
 import { study } from './research.ts'
 import './style.css'
 import { enableAudio, enableMusic, sfx } from './audio.ts'
-import { Scene, type Coord, type Tool } from './scene.ts'
+import { center, Scene, type Coord, type Tool } from './scene.ts'
 import {
   record,
   daysInMonth,
@@ -22,6 +26,7 @@ import {
   scenarios,
   catalog,
   refund,
+  type Kind,
   type State,
   type Building,
 } from './sim.ts'
@@ -61,6 +66,8 @@ try {
 const saved = read(snapshot)
 const options: Options = {
   best,
+  world: scene.world,
+  slowCalls: true,
   night: false,
   audio: false,
   music: false,
@@ -69,6 +76,12 @@ const options: Options = {
 }
 let state = read(auto) || start(),
   stats = compute(state)
+let runToMonth = false
+let callSpeed = 0
+function resumeAfterCall() {
+  if (callSpeed) speed = callSpeed
+  callSpeed = 0
+}
 let speed = 1,
   lastSpeed = 1,
   screen = '',
@@ -112,6 +125,21 @@ function tooltip(msg: string, x: number, y: number) {
   tip.style.top = Math.max(6, Math.min(innerHeight - tip.offsetHeight - 6, y)) + 'px'
 }
 function update() {
+  const hint = advice(state, stats)
+  const suggested = hint.action.startsWith('suggest:') ? (hint.action.split(':')[1] as Kind) : undefined
+  const k =
+    scene.tool === 'select'
+      ? state.rank < 3
+        ? suggested
+        : undefined
+      : scene.tool === 'remove' || scene.tool === 'line'
+        ? undefined
+        : scene.tool
+  scene.marker =
+    k && (k === suggested || k === 'hall' || k === 'solar' || (state.rush && stats.rushCash < 0))
+      ? plot(state, stats, scene.world, k, innerWidth < 580)
+      : undefined
+  game.classList.toggle('placing', scene.tool !== 'select')
   hideTip()
   scrollTool = game.querySelector('.tools')?.scrollLeft || 0
   game.innerHTML = hud(state, stats, scene, speed, options.audio || options.music, !!undo)
@@ -122,12 +150,25 @@ function update() {
 function refresh(previous?: State) {
   undo = previous
   stats = compute(state)
-  const goal = check(state, stats)
-  if (goal) notice(goal.title + '  +' + money(goal.reward), 'success')
+  const cash = state.cash
+  const current = check(state, stats)
+  const extra = learn(state, stats)
+  const goal = extra || current
+  if (goal)
+    notice(
+      (state.cash - cash > goal.reward ? 'Milestones' : goal.title) + '  +' + money(state.cash - cash),
+      'success',
+    )
+  if (state.rush && stats.rushCash > 0) resumeAfterCall()
+  else if (state.rush && options.slowCalls && speed > 1 && !runToMonth) {
+    callSpeed = speed
+    speed = 1
+  }
   update()
   store()
 }
 function show(id: string) {
+  options.world = scene.world
   const html = panel(id, state, stats, options, selected, bulletin)
   if (!html) return
   const scroll = id === screen ? dialog.querySelector('.page')?.scrollTop || 0 : 0
@@ -168,6 +209,8 @@ function choose(k: Tool) {
   b?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 function setSpeed(n: number) {
+  runToMonth = false
+  callSpeed = 0
   if (n) lastSpeed = n
   speed = n
   update()
@@ -178,6 +221,8 @@ function togglePause() {
 function changeState(v: State) {
   state = v
   selected = undefined
+  runToMonth = false
+  callSpeed = 0
   speed = lastSpeed = 1
   scene.reset(v)
   scene.layer = 'normal'
@@ -240,6 +285,8 @@ function act(cmd: string) {
       break
     case 'undo':
       if (undo) {
+        scene.effects.reset()
+        document.querySelectorAll('.float').forEach((el) => el.remove())
         undo.day = state.day
         state = undo
         selected = undefined
@@ -247,6 +294,12 @@ function act(cmd: string) {
         refresh()
         notice('Last site change undone.')
       }
+      break
+    case 'slowcalls':
+      options.slowCalls = !options.slowCalls
+      if (!options.slowCalls) resumeAfterCall()
+      update()
+      show('menu')
       break
     case 'music':
       options.music = !options.music
@@ -256,6 +309,7 @@ function act(cmd: string) {
       break
     case 'motion':
       scene.still = options.reduced = !options.reduced
+      scene.effects.reset()
       show('menu')
       break
     case 'power':
@@ -286,15 +340,101 @@ function act(cmd: string) {
     case 'speed':
       setSpeed(n)
       break
-    case 'suggest':
-      scene.home()
-      choose('hall')
+    case 'inspect': {
+      const k = v as Kind
+      const b = target(state, stats, k)
+      if (!b) return act('suggest:' + k)
+      selected = b
+      scene.frameSite(b)
+      show('site')
       break
+    }
+    case 'repair': {
+      const b = state.buildings.find((b) => !stats.online(b))
+      if (!b) return
+      selected = b
+      scene.jump(b)
+      show('site')
+      break
+    }
+    case 'drive':
+      state.overdrive = !state.overdrive
+      refresh()
+      show(screen)
+      break
+    case 'take':
+      if (takeRush(state, v === 'double')) {
+        refresh()
+        if (stats.rushCash < 0) {
+          show('phone')
+          dialog.querySelector('.page')!.scrollTop = 0
+        } else {
+          close()
+          notice('Batch booked. Keep the spare GPUs free until month end.', 'cash')
+        }
+      }
+      break
+    case 'hang':
+      resumeAfterCall()
+      delete state.call
+      delete state.receipt
+      if (undo) {
+        delete undo.call
+        delete undo.receipt
+      }
+      store()
+      update()
+      close()
+      break
+    case 'month':
+      if (dialog.open) close()
+      callSpeed = 0
+      runToMonth = true
+      speed = 3
+      update()
+      break
+    case 'research':
+      if (state.actions.labDone) {
+        delete state.actions.labDone
+        update()
+        store()
+      }
+      show(a)
+      break
+    case 'connect':
+    case 'build': {
+      if (!selected) return
+      const path = scene.connection(state, stats, selected)
+      const add = a === 'build'
+      const wire = v !== 'alone'
+      if (wire && path.error) return notice(path.error, 'error')
+      close()
+      construct([...(add ? [selected] : []), ...(wire ? path.list : [])])
+      break
+    }
+    case 'atmarker':
+      if (scene.marker && scene.tool === scene.marker.kind) {
+        scene.frameSite(scene.marker)
+        construct([scene.marker])
+      }
+      break
+    case 'suggest': {
+      const k = (v || 'hall') as Kind
+      scene.home()
+      choose(k)
+      if (scene.marker) {
+        if (innerWidth < 580 && k !== 'hall') scene.jump(scene.marker)
+        else scene.frameSite(scene.marker)
+      }
+      break
+    }
+
     case 'tool':
       choose(v as Tool)
       break
+    case 'counter':
     case 'sign':
-      if (sign(state, n)) {
+      if (sign(state, n, a === 'counter')) {
         refresh()
         show('contracts')
         sfx('cash')
@@ -352,17 +492,25 @@ function act(cmd: string) {
       show('result')
       break
     }
+    case 'kit':
     case 'upgrade':
     case 'remove': {
       if (!selected) return
       const previous = structuredClone(state)
-      const e = a === 'upgrade' ? upgrade(state, selected) : remove(state, selected)
+      const e =
+        a === 'kit'
+          ? refit(state, selected, v)
+          : a === 'upgrade'
+            ? upgrade(state, selected)
+            : remove(state, selected)
       close()
       if (e) notice(e, 'error')
       else {
         choose('select')
         sfx(a === 'remove' ? 'remove' : 'build')
-        scene.burst(selected)
+        if (!scene.still)
+          scene.effects.trigger(a === 'remove' ? 'remove' : 'upgrade', [selected], performance.now())
+        floatAmount(selected, state.cash - previous.cash)
         refresh(previous)
       }
       break
@@ -422,6 +570,17 @@ function hover(e: PointerEvent) {
   scene.pointer = scene.coord(px, py)
   scene.focus = null
   dirty = true
+  if (scene.marker && scene.onMarker(px, py)) {
+    if (scene.tool === 'select') {
+      canvas.className = 'inspect'
+      return tooltip(
+        'Choose ' + catalog[scene.marker.kind][0] + ' • ' + money(catalog[scene.marker.kind][1]),
+        px,
+        py + 26,
+      )
+    }
+    if (scene.tool === scene.marker.kind) scene.pointer = { x: scene.marker.x, y: scene.marker.y }
+  }
   if (scene.tool === 'select' || scene.tool === 'remove') {
     scene.focus = scene.hit(state, stats, px, py) || null
     const b = scene.focus
@@ -433,19 +592,32 @@ function hover(e: PointerEvent) {
         (scene.tool === 'remove'
           ? 'Recover ' + money(refund(b))
           : stats.online(b)
-            ? 'Level ' + b.level
+            ? 'Level ' +
+              b.level +
+              (b.kind === 'grid' || b.kind === 'line' || b.kind === 'park'
+                ? ''
+                : b.level < 3
+                  ? ' · Select to upgrade'
+                  : b.kind === 'hall'
+                    ? ' · Select for kits'
+                    : '')
             : 'Disconnected'),
       px,
       py + 24,
     )
   } else {
     const q = scene.plan(state, stats)
+    const wire =
+      !q.error && q.list.length === 1 && scene.tool !== 'line'
+        ? scene.connection(state, stats, q.list[0])
+        : undefined
     tooltip(
       q.error ||
         money(q.cost) +
           (q.list.length > 1 ? ' • ' + q.list.length + ' poles' : '') +
           ' · ' +
-          forecast(state, stats, q.list),
+          (wire?.cost ? 'Line +' + money(wire.cost) + ' · ' : '') +
+          forecast(state, stats, wire?.cost ? q.list.concat(wire.list) : q.list),
       px,
       py + 34,
     )
@@ -514,6 +686,11 @@ canvas.addEventListener('pointerup', (e) => {
     p = scene.pointer!
   scene.wire = scene.pointer = scene.focus = null
   hideTip()
+  if (scene.tool === 'select' && scene.marker && scene.onMarker(e.clientX, e.clientY)) {
+    choose(scene.marker.kind)
+    notice('Tap + again to build.', 'click', 1700)
+    return
+  }
   if (scene.tool === 'select' || scene.tool === 'remove') {
     if (b) {
       selected = b
@@ -527,27 +704,59 @@ canvas.addEventListener('pointerup', (e) => {
     return
   }
   if (!plan.list.length) return
-  const priorOffline = stats.offline
-  const previous = structuredClone(state)
-  for (const item of plan.list) {
-    place(state, stats, scene.world, item)
-    scene.burst(item)
+  const site = plan.list[0]
+  if (site.kind !== 'line') {
+    const path = scene.connection(state, stats, site)
+    if (path.error || path.list.length) {
+      selected = site
+      return show('connection')
+    }
   }
-  notice(
-    '−' + money(plan.cost) + ' • ' + catalog[plan.list[0].kind][0],
-    scene.tool === 'line' ? 'wire' : 'build',
-    1600,
-  )
-  refresh(previous)
-  if (stats.offline > priorOffline) notice('Connect the red sites with a power line.', 'alert')
-  if (
-    ['solar', 'wind', 'battery'].includes(scene.tool) &&
-    stats.online(plan.list[0]) &&
-    stats.available === stats.transformer
-  )
-    notice('Local power connected. Substations limit the campus to ' + stats.transformer + ' MW.', 'wire')
-  if (scene.tool !== 'line') choose('select')
+  construct(plan.list)
 })
+function floatAmount(b: Building, delta: number) {
+  if (!delta || scene.still) return
+  document.querySelectorAll('.float').forEach((el) => el.remove())
+  const [x, y] = center(b)
+  const cash = document.createElement('span')
+  cash.className = 'float'
+  cash.textContent = (delta > 0 ? '+' : '') + money(delta)
+  cash.style.left = Math.max(54, Math.min(innerWidth - 54, (x - scene.left) * scene.zoom)) + 'px'
+  cash.style.top = Math.max(115, (y - scene.top - 26) * scene.zoom) + 'px'
+  document.body.appendChild(cash)
+  window.setTimeout(() => cash.remove(), 1200)
+}
+function construct(list: Building[]) {
+  if (!list.length) return
+  const previous = structuredClone(state)
+  const priorOffline = stats.offline
+  const b = list[0]
+  for (const item of list) {
+    const error = place(state, stats, scene.world, item)
+    if (error) {
+      state = previous
+      refresh()
+      return notice(error, 'error')
+    }
+  }
+  const lines = list.filter((x) => x.kind === 'line')
+  if (!scene.still) {
+    if (b.kind !== 'line') scene.effects.trigger('build', [b], performance.now())
+    if (lines.length) scene.effects.trigger('connect', lines, performance.now())
+  }
+  floatAmount(b, state.cash - previous.cash)
+  sfx(lines.length ? 'wire' : 'build')
+  if (scene.tool !== 'line') scene.tool = 'select'
+  refresh(previous)
+  if (stats.offline > priorOffline) notice('Select a red site to buy a line or lay your own.', 'alert')
+  else if (
+    ['solar', 'wind', 'battery'].includes(b.kind) &&
+    stats.online(b) &&
+    stats.available === stats.transformer &&
+    state.rank !== 3
+  )
+    notice('Substations limit the campus to ' + stats.transformer + ' MW. Select one to upgrade.', 'wire')
+}
 let wheelTime = 0
 canvas.addEventListener(
   'wheel',
@@ -613,7 +822,20 @@ function frame(now: number) {
       if (state.day >= days + 1) {
         const won = state.won
         const urgent = !!stats.fines || stats.offline || stats.load > stats.available
+        const job = state.rush
+        const missed = state.call
+        resumeAfterCall()
         const notes = settle(state)
+        if (missed) notes.push(clients[missed.client].company + ' called another operator.')
+        if (runToMonth) {
+          runToMonth = false
+          speed = 0
+        }
+        if (job && state.receipt) {
+          sfx(state.receipt.paid > 0 ? 'success' : 'error')
+          const hall = state.buildings.find((b) => b.kind === 'hall' && stats.online(b))
+          if (hall) floatAmount(hall, state.receipt.paid)
+        }
         const awards = earn(best, state, stats)
         if (awards.length || (!won && state.won)) {
           try {
@@ -640,7 +862,26 @@ function frame(now: number) {
             'cash',
             1700,
           )
-      } else if (old !== Math.floor(state.day)) document.getElementById('date')!.textContent = date(state)
+      } else if (old !== Math.floor(state.day)) {
+        if (ring(state, stats)) {
+          // Keep the offer stable through a construction undo.
+          if (undo) {
+            undo.actions.phoned = state.actions.phoned
+            undo.call = state.call
+            delete undo.receipt
+          }
+          if (options.slowCalls && speed > 1 && !runToMonth) {
+            callSpeed = speed
+            speed = 1
+          }
+          sfx('ring')
+          update()
+          store()
+        }
+        const daysLeft = document.getElementById('remaining')
+        if (daysLeft) daysLeft.textContent = days + 1 - Math.floor(state.day) + 'd left'
+        document.getElementById('date')!.textContent = date(state)
+      }
     }
   }
   if (dirty || (!document.hidden && !dialog.open && !scene.still && now - painted >= 41)) {

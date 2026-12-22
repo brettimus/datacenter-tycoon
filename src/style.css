@@ -1045,6 +1045,7 @@ dialog[data-panel='contracts'] {
 @media (max-width: 580px) and (min-height: 720px) {
   .tools {
     display: grid;
+    width: calc(100vw - 12px);
     grid-template-columns: repeat(6, 1fr);
     gap: 3px;
   }
@@ -1169,5 +1170,557 @@ dialog.more::after {
   .view .square {
     width: 38px;
     height: 36px;
+  }
+}
+
+.help {
+  font: 28px var(--pix);
+  color: var(--accent);
+}
+.metric small:after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  border: 4px solid transparent;
+  border-top-color: #8399a7;
+  margin: 4px 0 0 6px;
+}
+.quest .bar,
+.summary {
+  width: 100%;
+  text-align: left;
+}
+.quest .goal {
+  padding: 9px 12px 12px;
+}
+.summary:hover strong {
+  color: #8e5013;
+}
+.instruction {
+  font-size: 14px;
+  line-height: 1.28;
+  margin: 7px 0 3px;
+}
+.count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+}
+.count b {
+  color: #23723e;
+}
+.goal .btn {
+  font-size: 14px;
+  padding: 8px 4px 10px;
+}
+.offices b.lab {
+  background: #247359;
+  border-color: #153e37;
+}
+.messages {
+  position: fixed;
+  right: var(--space);
+  top: calc(var(--bar) + var(--space) + 205px);
+  width: 178px;
+}
+.messages .alert,
+.messages .call {
+  position: static;
+  width: 100%;
+  font-size: 14px;
+}
+.messages .call {
+  display: flex;
+  gap: 7px;
+  padding: 9px 6px;
+  align-items: center;
+  text-align: left;
+  overflow: hidden;
+}
+.messages .call:hover {
+  background: #fffaf0;
+}
+.call .portrait {
+  width: 48px;
+  height: 48px;
+}
+.call small {
+  display: block;
+  color: #644f37;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+.call b {
+  display: block;
+  font: 22px/0.9 var(--pix);
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.call.ringing {
+  background: var(--accent);
+  box-shadow:
+    inset 0 3px #ffeb8e,
+    inset 0 -3px #df973b,
+    var(--shadow);
+}
+@keyframes ring {
+  0%,
+  14%,
+  28% {
+    transform: rotate(-5deg);
+  }
+  7%,
+  21% {
+    transform: rotate(5deg);
+  }
+  35%,
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ringing .portrait {
+    animation: ring 2.4s 4;
+  }
+}
+.btn.choice span.good {
+  color: #17562f;
+}
+.btn.choice span.bad {
+  color: #81271b;
+}
+.drive {
+  margin-top: 15px;
+}
+.drive p {
+  font-size: 14px;
+}
+.float {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  color: #fff4ab;
+  text-shadow: 0px 2px var(--edge);
+  font: 26px var(--pix);
+  animation: floatUp 1.2s ease-out forwards;
+  white-space: nowrap;
+  filter: drop-shadow(1px 0 var(--edge)) drop-shadow(-1px 0 var(--edge)) drop-shadow(0 -1px var(--edge));
+}
+@keyframes floatUp {
+  0% {
+    translate: 0 12px;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    translate: 0 -36px;
+    opacity: 0;
+  }
+}
+@media (max-width: 1190px) {
+  .messages {
+    width: 165px;
+  }
+}
+@media (max-width: 900px) {
+  .metric small:after {
+    display: none;
+  }
+  .help {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  aside {
+    width: min(205px, 55vw);
+  }
+  .quest .goal {
+    padding: 6px 9px 9px;
+  }
+  .goal .btn {
+    font-size: 12px;
+    margin-top: 6px;
+    padding: 7px 1px 9px;
+  }
+  .instruction {
+    font-size: 12px;
+    margin: 5px 0;
+  }
+  .count {
+    font-size: 10px;
+  }
+  .messages {
+    width: 122px;
+    top: calc(var(--bar) + var(--space) + 169px);
+  }
+  .messages .call {
+    padding: 5px 4px;
+    gap: 4px;
+  }
+  .call b {
+    font-size: 17px;
+  }
+  .call small {
+    font-size: 9px;
+  }
+  .call .portrait {
+    width: 32px;
+    height: 32px;
+  }
+  .messages .alert {
+    font-size: 11px;
+    padding: 6px;
+  }
+  .metric {
+    min-height: 42px;
+  }
+  .actions .square {
+    width: 38px;
+    height: 40px;
+  }
+  #toast {
+    top: calc(var(--bar) + 4px);
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  body:has(dialog[open]) #game > :not(header) {
+    visibility: hidden;
+  }
+}
+@media (max-width: 540px) {
+  .messages {
+    top: calc(var(--bar) + var(--space) + 200px);
+  }
+  .summary strong {
+    font-size: 22px;
+  }
+  .placing .view,
+  .placing .time {
+    visibility: hidden;
+  }
+  .placing .instruction {
+    display: none;
+  }
+  .hint {
+    bottom: 81px;
+  }
+  .btn.choice span {
+    font-size: 11px;
+  }
+  .float {
+    font-size: 21px;
+  }
+}
+@media (max-width: 580px) and (min-height: 720px) {
+  .hint {
+    bottom: 137px;
+  }
+  .placing .view,
+  .placing .time {
+    visibility: hidden;
+  }
+}
+@media (max-height: 719px) and (max-width: 740px) {
+  .instruction {
+    display: none;
+  }
+  .messages .alert {
+    margin-top: 4px;
+  }
+}
+@media (max-height: 610px) {
+  aside {
+    width: min(180px, 46vw);
+  }
+  .messages {
+    top: calc(var(--bar) + 58px);
+    width: 130px;
+  }
+  .call .portrait {
+    width: 30px;
+    height: 30px;
+  }
+  .messages .call {
+    padding: 5px;
+  }
+  .call b {
+    font-size: 17px;
+  }
+  .call small {
+    font-size: 10px;
+  }
+  .hint {
+    bottom: 72px;
+  }
+}
+
+#remaining {
+  display: block;
+  font: 600 10px var(--mono);
+  margin-top: 4px;
+}
+.desk {
+  padding: 10px;
+  background: #d6e5ce;
+  font-size: 14px;
+}
+.count {
+  gap: 4px;
+}
+.count b {
+  flex-shrink: 0;
+}
+body:has(dialog[open]) #game .tools,
+body:has(dialog[open]) #game .hint {
+  visibility: hidden;
+}
+@media (max-width: 740px) {
+  .hint button {
+    min-width: 40px;
+    height: 40px;
+    line-height: 1;
+  }
+  .hint {
+    align-items: center;
+    padding: 3px 4px 3px 10px;
+  }
+  .count {
+    font-size: 9px;
+  }
+  .call b {
+    font-size: 16px;
+  }
+  #remaining {
+    font-size: 9px;
+    margin-top: 1px;
+  }
+  .messages .alert {
+    margin-top: 5px;
+  }
+}
+@media (max-width: 580px) and (min-height: 520px) and (max-height: 719px) {
+  .tools {
+    display: grid;
+    width: calc(100vw - 12px);
+    grid-template-columns: repeat(6, 1fr);
+    gap: 2px;
+    bottom: 6px;
+    padding: 4px;
+  }
+  .tool,
+  .tool:first-child,
+  .tool:last-child {
+    width: auto;
+    min-width: 0;
+    height: 44px;
+    justify-content: center;
+    gap: 0;
+    padding: 0 0 3px;
+    font-size: 9px;
+  }
+  .tool span {
+    display: block;
+  }
+  .tool .ico {
+    height: 27px;
+    width: 27px;
+  }
+  .tool:last-child {
+    grid-column: span 2;
+  }
+  .time,
+  .view {
+    bottom: 116px;
+    padding: 3px;
+  }
+  .date {
+    font-size: 19px;
+    height: 22px;
+  }
+  .speeds .square,
+  .view .square {
+    width: 34px;
+    height: 34px;
+  }
+  .hint {
+    bottom: 117px;
+    max-width: 96vw;
+  }
+  .placing .view,
+  .placing .time {
+    visibility: hidden;
+  }
+  aside {
+    width: min(54vw, 202px);
+  }
+  .quest .bar small {
+    font-size: 10px;
+    letter-spacing: 0.25px;
+  }
+  .quest .goal {
+    padding: 5px 7px 7px;
+    display: block;
+  }
+  .goal strong {
+    font-size: 21px;
+  }
+  .goal .btn {
+    font-size: 12px;
+    padding: 6px 2px 8px;
+  }
+  .offices {
+    width: 124px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .offices button,
+  .offices button + button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    height: 45px;
+    padding: 0;
+    gap: 1px;
+    width: 56px;
+    border: 0;
+  }
+  .offices span {
+    display: block;
+    font-size: 10px;
+  }
+  .messages {
+    top: calc(var(--bar) + var(--space) + 108px);
+    width: 124px;
+  }
+  .hint b {
+    min-width: 65px;
+  }
+  .alert,
+  .btn.undo {
+    margin-top: 5px;
+    padding: 5px 8px;
+  }
+  .meter {
+    height: 8px;
+  }
+  .quest .bar {
+    padding: 2px 7px;
+  }
+}
+@media (max-width: 350px) {
+  .count b {
+    display: none;
+  }
+  .quest .goal {
+    padding: 4px 5px 7px;
+  }
+  .goal strong {
+    font-size: 19px;
+  }
+  .tool,
+  .tool:first-child,
+  .tool:last-child {
+    font-size: 8px;
+  }
+}
+@media (max-width: 740px) and (max-height: 719px) {
+  dialog .page {
+    padding: 10px 12px;
+  }
+  dialog .bar {
+    padding: 6px 12px;
+  }
+  dialog .row {
+    padding: 4px 0;
+  }
+  dialog .row,
+  dialog .row b {
+    font-size: 13px;
+  }
+  .person {
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .person .portrait {
+    width: 48px;
+    height: 48px;
+  }
+  dialog article {
+    padding: 10px;
+  }
+  dialog p {
+    font-size: 14px;
+    margin: 6px 0;
+  }
+  dialog .note {
+    font-size: 12px;
+    margin: 5px 0;
+  }
+  dialog .fineprint {
+    font-size: 12px;
+    line-height: 1.28;
+  }
+  dialog h3 {
+    margin: 12px 0 5px;
+  }
+  dialog h1 {
+    font-size: 24px;
+  }
+}
+@media (min-width: 581px) and (max-height: 500px) {
+  .speeds .square,
+  .view .square {
+    width: 36px;
+    height: 35px;
+  }
+  .offices button {
+    height: 36px;
+    width: 42px;
+  }
+  .offices b {
+    font-size: 9px;
+    position: absolute;
+    top: -3px;
+    margin-left: 25px;
+    padding: 1px 3px;
+  }
+  .quest .goal {
+    display: block;
+    padding: 4px 8px 7px;
+  }
+  .quest .goal .meter,
+  .quest .goal .count,
+  .quest .instruction {
+    display: none;
+  }
+  .goal .btn {
+    margin-top: 3px;
+    padding: 6px 4px 8px;
+  }
+  .messages {
+    top: calc(var(--bar) + 64px);
+  }
+  .goal strong {
+    font-size: 22px;
+  }
+  .hint {
+    max-width: 42vw;
+    bottom: 69px;
+  }
+  .tools {
+    max-width: calc(100vw - 130px);
+  }
+  .placing .time,
+  .placing .view {
+    visibility: visible;
+  }
+  .alert,
+  .btn.undo {
+    margin-top: 5px;
+    padding: 5px 8px;
+    font-size: 12px;
   }
 }
