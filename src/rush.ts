@@ -18,7 +18,7 @@ export function ring(s: State, t: Stats) {
   const share = 0.62 + random(s.seed + 730) * 0.36
   const qty = i === 0 ? 500 : Math.max(500, Math.round((t.free * share) / 250) * 250)
   s.call = { client, qty }
-  s.receipt = undefined
+  delete s.receipt
   return true
 }
 
@@ -29,7 +29,7 @@ export function bid(c: Call, double: boolean): Rush {
 export function takeRush(s: State, double: boolean) {
   if (!s.call || s.rush) return false
   s.rush = bid(s.call, double)
-  s.call = undefined
+  delete s.call
   return true
 }
 
@@ -37,10 +37,10 @@ export const payment = (job: Rush, ok: boolean) =>
   job.qty * (ok ? (job.double ? 82 : 65) : job.double ? -28 : -20)
 
 export function closeRush(s: State, paid: number) {
-  s.call = undefined
+  delete s.call
   if (!s.rush) return ''
   const job = s.rush
-  s.rush = undefined
+  delete s.rush
   const key = paid > 0 ? 'rushWins' : 'rushLosses'
   s.actions[key] = (s.actions[key] || 0) + 1
   let credit = false
