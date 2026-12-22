@@ -7,10 +7,11 @@ Install dependencies with `npm ci`. Install the test browser once with `npx play
 | Command | What it checks |
 | --- | --- |
 | `npm run check` | Tests, TypeScript and the production build |
-| `npm run test:browser` | A year of play, rush jobs, wiring, refits and eight screen sizes at localhost port 5328 |
+| `npm run test:browser` | A year of play, rush jobs, wiring, refits, county projects and nine screen sizes at localhost port 5328 |
 | `SMOKE_SCREENSHOTS=/tmp/dct-shots node scripts/smoke.mjs https://dctycoon.boots.lol` | The public game and a set of visual checkpoints |
 | `node scripts/dispatch.mjs https://dctycoon.boots.lol` | Automatic wiring, undo, a rush rescue, a missed call and a hall refit on the public game |
-| `node scripts/onboarding.mjs https://dctycoon.boots.lol` | Guide buttons from the first hall through the first lab project at eight viewport sizes |
+| `node scripts/onboarding.mjs https://dctycoon.boots.lol` | Guide buttons from the first hall through the first lab project at nine viewport sizes |
+| `node scripts/projects.mjs https://dctycoon.boots.lol` | Paving, construction, launch, financing, undo, saving and completing the station on desktop and phone layouts |
 | `npm run test:rush` | Seven dispatch strategies, three counties and 128 starting seeds |
 | `npm run test:balance` | Two bidding strategies on each of three maps, 128 seeds per combination |
 | `npm run bench:grid` | [Assembly versus JavaScript](network.md) |
@@ -55,6 +56,14 @@ The January caller should offer a standard batch for 625 GPUs on an untouched ca
 The builder won all 128 seeds in each county under both timed strategies. This builder follows a fixed plan. It does not negotiate or buy hall kits. Compare results with a person playing without instructions. Ask which caller they remember, when they felt rushed and what made them turn down an offer.
 
 The outage test removes and replaces the same feeder around each quote. It previously tripled the number of credits in Ironwood. The quote now considers installed equipment at disconnected sites and the previous month’s output. With the current rules, 128 Ironwood runs earned 23 credits with the cut and 29 without it. Investigate if deliberately disconnecting the site becomes profitable.
+
+## County projects
+
+In Pell Junction, ask a player to put a data center in orbit without giving directions. Check if they find the rocket tool, the playground itself or the link in Politics. Ask what the first flight costs with and without new swings. In Dry Fork, the extra $60,000 for the swings puts the first launch $38,000 over budget. Check that the player sees the shortfall before buying the pad.
+
+After launch, cut a feeder. Mission control should offer a repair. Each module should still supply 1,500 GPUs when ground equipment goes offline. Check that a second flight is possible after two month ends. Try again with reduced motion. The orbit view should open directly.
+
+Pave Plot 14. Check that the monthly forecast gains $4,000. Put a pole on one space, check the $3,000 meter total, then undo. Build a hall on the lot and reload. The hall should stay in place and the meter total should stay at zero. Switch to night view and watch the roof. In a campaign, keep the hall connected until month end to earn the Graveyard shift ribbon.
 
 ## Publish manually
 
