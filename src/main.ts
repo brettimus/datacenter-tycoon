@@ -650,6 +650,8 @@ function frame(now: number) {
   }
   requestAnimationFrame(frame)
 }
+// Draw before the first animation callback, including on a throttled or restored tab.
+scene.paint(state, stats, 0)
 update()
 if (state.lost && !state.extended) show('ending')
 else if (state.event >= 0) show('event')

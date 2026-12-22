@@ -40,7 +40,12 @@ async function play(browser, { name, width, height, touch, cross }) {
   }
   async function capture(label) {
     await page.clock.runFor(64)
-    if (images) await page.screenshot({ path: join(images, name + '-' + label + '.png') })
+    if (images) {
+      await page.evaluate(() => document.fonts.ready)
+      // Let the real compositor present the last frame of the simulated clock.
+      await page.waitForTimeout(70)
+      await page.screenshot({ path: join(images, name + '-' + label + '.png') })
+    }
   }
 
   try {
@@ -49,6 +54,11 @@ async function play(browser, { name, width, height, touch, cross }) {
     await page.clock.install({ time: new Date('2026-01-01T10:00:00Z') })
     await page.clock.pauseAt(new Date('2026-01-01T10:00:02Z'))
     await page.goto(url)
+    const firstFrame = await page.locator('#map').evaluate((canvas) => {
+      const ctx = canvas.getContext('2d')
+      return new Set(new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer)).size
+    })
+    assert.ok(firstFrame > 100, 'The map should be visible before the clock runs')
     await click('Pause')
     await checkHud('1,000', '480,000')
     await capture('opening')
