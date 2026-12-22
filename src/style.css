@@ -227,3 +227,11 @@ dialog[data-panel=contracts]{width:min(1090px,94vw)}
 }
 @media(max-width:740px){dialog[data-panel=contracts]{width:min(490px,94vw)}}
 @media(max-width:355px){.tool,.tool:first-child,.tool:last-child{font-size:8px}}
+dialog.more::after{content:"↓";position:absolute;bottom:0;right:5px;width:25px;height:24px;padding-top:1px;color:var(--raise);background:var(--ink);border-radius:3px 3px 0 0;text-align:center;pointer-events:none}
+@media(min-height:850px) and (min-width:1000px){dialog{max-height:calc(100dvh - var(--bar) - 142px);top:calc(var(--bar) - 106px)}}
+@media(max-width:540px) and (min-height:640px){
+ .offices span{display:block;font-size:10px;line-height:1}
+ .offices button{width:60px;height:44px;flex-direction:column;gap:0;padding:2px}
+ .offices .ico{width:23px;height:23px}
+ .time .square,.view .square{width:38px;height:36px}
+}

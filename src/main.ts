@@ -2,7 +2,7 @@ import {study} from './research.ts'
 import './style.css'
 import {enableAudio,enableMusic,sfx} from './audio.ts'
 import {Scene,type Coord,type Tool} from './scene.ts'
-import {start,compute,date,check,place,remove,settle,sign,upgrade,enact,resolve,money,number,scenarios,catalog,refund,type State,type Building} from './sim.ts'
+import {daysInMonth,start,compute,date,check,place,remove,settle,sign,upgrade,enact,resolve,money,number,scenarios,catalog,refund,type State,type Building} from './sim.ts'
 import {hud,forecast,panel,tools,type Options} from './ui.ts'
 import {pos,N} from './world.ts'
 
@@ -89,7 +89,11 @@ function show(id:string){
  dialog.innerHTML=html
  dialog.setAttribute('aria-labelledby','page-title')
  if(!dialog.open){dialog.showModal();sfx('open')}
- dialog.querySelector('.page')!.scrollTop=scroll
+ const page=dialog.querySelector('.page')!
+ const cue=()=>dialog.classList.toggle('more',page.scrollHeight-page.scrollTop>page.clientHeight+6)
+ page.addEventListener('scroll',cue)
+ page.scrollTop=scroll
+ cue()
  dirty=true
 }
 function close(){
@@ -133,6 +137,7 @@ function rotate(){
 }
 function act(cmd:string){
  const [a,v]=cmd.split(':'),n=Number(v)
+ toast.style.display='none'
  hideTip()
  sfx('click')
  switch(a){
@@ -229,10 +234,11 @@ dialog.addEventListener('cancel',e=>{e.preventDefault();close()})
 game.addEventListener('pointerover',e=>{
  if(e.pointerType==='touch')return
  const b=(e.target as HTMLElement).closest<HTMLElement>('[data-tip]')
- if(!b)return
+ if(!b||b.matches('.tool.active'))return
  const r=b.getBoundingClientRect()
+ const top=b.closest('.time')?.getBoundingClientRect().top??(b.matches('.tool')?document.querySelector('.hint')?.getBoundingClientRect().top:null)??r.top
  hideTip()
- tipTimer=window.setTimeout(()=>tooltip(b.dataset.tip!,r.x+r.width/2,r.top<innerHeight/2?r.bottom+6:r.top-42),280)
+ tipTimer=window.setTimeout(()=>tooltip(b.dataset.tip!,r.x+r.width/2,r.top<innerHeight/2?r.bottom+6:top-42),280)
 })
 game.addEventListener('pointerout',hideTip)
 canvas.oncontextmenu=e=>{e.preventDefault();choose('select')}
@@ -312,6 +318,7 @@ canvas.addEventListener('pointerup',e=>{
  }
  if(plan.error){notice(plan.error,'error');return}
  if(!plan.list.length)return
+ const priorOffline=stats.offline
  const previous=structuredClone(state)
  for(const item of plan.list){
    place(state,stats,scene.world,item)
@@ -319,7 +326,8 @@ canvas.addEventListener('pointerup',e=>{
  }
  notice('−'+money(plan.cost)+' • '+catalog[plan.list[0].kind][0],scene.tool==='line'?'wire':'build',1600)
  refresh(previous)
- if(stats.offline>compute(previous).offline)notice('Connect the red sites with a power line.','alert')
+ if(stats.offline>priorOffline)notice('Connect the red sites with a power line.','alert')
+ if(['solar','wind','battery'].includes(scene.tool)&&stats.online(plan.list[0])&&stats.available===stats.transformer)notice('Local power connected. Substations limit the campus to '+stats.transformer+' MW.','wire')
  if(scene.tool!=='line')choose('select')
 })
 let wheelTime=0
@@ -362,8 +370,9 @@ function frame(now:number){
    }
    if(speed){
      const old=Math.floor(state.day)
-     state.day+=elapsed/800*[0,1,3,8][speed]
-     if(state.day>=31){
+     const days=daysInMonth(state.month)
+     state.day+=elapsed/24000*days*[0,1,3,8][speed]
+     if(state.day>=days+1){
        const won=state.won
        const urgent=!!stats.fines||stats.offline||stats.load>stats.available
        const notes=settle(state)

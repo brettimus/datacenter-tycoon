@@ -177,7 +177,7 @@ export class Scene{
      const [x,y]=center(b)
      if(!inside(x,y))continue
      const on=t.online(b),size=catalog[b.kind][2]
-     if(!on)flags.push([x,y-44])
+     if(!on)flags.push([x,y-(b.kind==='hall'?28+b.level*11:b.kind==='wind'?44:b.kind==='substation'?27:16)])
      scene.push({y,render:()=>{
        if(power||b===this.focus||mode==='line'){
          const col=mode==='remove'?'#ff785c':!on?'#fb4538':b===this.focus?'#fff5b9':'#ffce26'
@@ -216,7 +216,7 @@ export class Scene{
      c.fillStyle=time%1200>600?'#ffd548':'#fffdd9';c.fillRect(x-7,y-2,14,4);c.fillRect(x-2,y-7,4,14)
    }
    for(const [x,y] of flags){
-      c.fillStyle='#442737'; c.fillRect(x-7,y-7,14,15)
+      c.fillStyle='#442737'; c.fillRect(x-7,y-7,14,15);c.fillRect(x-3,y+8,6,2);c.fillRect(x-1,y+10,2,2)
       c.fillStyle='#f65438'; c.fillRect(x-6,y-6,12,13)
       c.fillStyle='white';c.fillRect(x-1,y-4,2,6);c.fillRect(x-1,y+3,2,2)
    }

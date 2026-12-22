@@ -33,7 +33,12 @@ export type State={
 }
 export const money=(n:number)=>(n<0?'−':'')+'$'+Math.abs(Math.round(n)).toLocaleString('en-US')
 export const number=(n:number)=>n.toLocaleString('en-US',{maximumFractionDigits:1})
-export const date=(s:State,day=true)=>'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[s.month%12]+(day?' '+Math.floor(s.day)+',':'')+' '+(1998+Math.floor(s.month/12))
+export function daysInMonth(month:number){
+ const year=1998+Math.floor(month/12)
+ const feb=year%4===0&&(year%100!==0||year%400===0)?29:28
+ return [31,feb,31,30,31,30,31,31,30,31,30,31][month%12]
+}
+export const date=(s:State,day=true)=>'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')[s.month%12]+(day?' '+Math.min(daysInMonth(s.month),Math.floor(s.day))+',':'')+' '+(1998+Math.floor(s.month/12))
 export const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n))
 export const record=(s:State,msg:string)=>{s.log.unshift(date(s)+' • '+msg);s.log.length=Math.min(60,s.log.length)}
 export const within=(b:Building,x:number,y:number)=>x>=b.x&&x<b.x+catalog[b.kind][2]&&y>=b.y&&y<b.y+catalog[b.kind][2]
@@ -259,6 +264,7 @@ function followUp(s:State,notices:string[]){
 }
 export function settle(s:State){
  const t=compute(s)
+ const closed=date(s,false)
  s.defaults=[]
  s.month++
  s.day=1
@@ -287,6 +293,7 @@ export function settle(s:State){
      s.cash-=loss
      s.earned-=loss
      s.history.at(-1)!.net-=loss
+     s.history.at(-1)!.cash=s.cash
      s.defaults!.push({client:o.client,qty:t.delivery[i],loss})
      record(s,clients[o.client].company+' • '+money(loss)+' unpaid. '+number(t.delivery[i])+' GPUs idle for one month.')
      notices.push(clients[o.client].twist)
@@ -294,6 +301,7 @@ export function settle(s:State){
    }
    return true
  })
+ record(s,closed+' closed at '+money(s.history.at(-1)!.net)+' net. '+number(t.gpus)+' GPUs online.')
  s.weather=[0,0,0,1,1,2,2,3][Math.floor(rnd(s)*8)]
  s.market=Math.round(24+rnd(s)*14)
  if(s.weather===3)notices.push('Grid cuts • '+(s.policies.includes('island')?2:10)+' MW unavailable this month.')

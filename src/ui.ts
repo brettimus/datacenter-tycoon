@@ -32,6 +32,21 @@ export function problem(t:Stats){
  if(!t.halls)return 'Build a data hall'
  return ''
 }
+function specs(k:Kind,s:State){
+ const benefits={
+   hall:'+1,000 GPUs · '+(s.policies.includes('efficient')?5:6)+' MW · −3 approval',
+   grid:s.quota+' MW',
+   cooling:'Cools '+number((s.scenario===1?1000:2000)+(s.policies.includes('liquid')?1000:0))+' GPUs · '+(s.policies.includes('fans')?'0.5':'1')+' MW',
+   line:'Drag to connect multiple plots',
+   substation:'+'+(s.policies.includes('island')?25:20)+' MW distribution',
+   wind:'3–9 MW · −3 approval',
+   solar:s.policies.includes('tracking')?'4–8 MW':'2–6 MW',
+   battery:'4 MW peak reserve',
+   park:'+4 approval · offsets two hall levels of noise',
+   office:'+10% spot price · 1 MW'
+ }
+ return benefits[k]+' · '+short(catalog[k][4])+'/mo'
+}
 export function hud(s:State,t:Stats,g:Scene,speed:number,audio:boolean,undo:boolean){
  const m=objectives(s,t)[s.rank],issue=problem(t),tool=g.tool
  const metric=(action:string,image:string,label:string,value:string,tip:string,cls='')=>`<button data-a="${action}" class="metric ${cls}" data-tip="${tip}">${icon(image)}<span><small>${label}</small><strong>${value}</strong></span></button>`
@@ -63,10 +78,10 @@ export function hud(s:State,t:Stats,g:Scene,speed:number,audio:boolean,undo:bool
    <div class="speeds">${['pause','play','fast','fastest'].map((a,i)=>util('speed:'+i,a,['Pause','Play','Fast • 3×','Fastest • 8×'][i],i===speed)).join('')}</div>
  </div>
  <div class="tools panel">
-   ${tools.map((k,i)=>`<button class="tool ${tool===k?'active':''}" data-a="tool:${k}" aria-label="${toolName(k)}" aria-pressed="${tool===k}" data-tip="${k==='select'?'Inspect or upgrade a site':k==='remove'?'Remove a site for salvage':toolName(k)+' • '+money(catalog[k][1])+' • '+catalog[k][2]+'×'+catalog[k][2]}">${icon(k)}<span>${k==='line'?'Power line':k==='remove'?'Bulldoze':toolName(k)}</span></button>`).join('')}
+   ${tools.map((k,i)=>`<button class="tool ${tool===k?'active':''}" data-a="tool:${k}" aria-label="${toolName(k)}" aria-pressed="${tool===k}" data-tip="${k==='select'?'Inspect or upgrade a site':k==='remove'?'Remove a site for salvage':toolName(k)+' • '+money(catalog[k][1])+' • '+catalog[k][2]+'×'+catalog[k][2]+' • '+specs(k,s)}">${icon(k)}<span>${k==='line'?'Power line':k==='remove'?'Bulldoze':toolName(k)}</span></button>`).join('')}
  </div>
  <div class="view panel">${util('layer','layers',g.layer==='normal'?'Show power grid':g.layer==='power'?'Show plots':'Normal view',g.layer!=='normal')}${util('home','home','Center campus')}${util('out','minus','Zoom out')}${util('in','plus','Zoom in')}</div>
- ${tool==='select'?'':`<div class="hint"><b>${toolName(tool)} ${tool==='remove'?'':money(catalog[tool][1])}</b> ${tool==='remove'?'Select a site to remove it.':tool==='line'?'Drag across plots to lay a line.':tool!=='park'?'Touch a live line or substation.':'Place on open ground.'}<button data-a="tool:select" aria-label="Cancel construction">×</button></div>`}`
+ ${tool==='select'?'':`<div class="hint"><b>${toolName(tool)} ${tool==='remove'?'':money(catalog[tool][1])}</b> ${tool==='remove'?'Select a site to remove it.':specs(tool,s)}<button data-a="tool:select" aria-label="Cancel construction">×</button></div>`}`
 }
 export type Options={night:boolean,audio:boolean,music:boolean,reduced:boolean,slot:string}
 export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,result=''){
@@ -82,7 +97,7 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
  case 'new':
    return section('New game',`<p>Choose a county to replace the current game. Your saved snapshot stays available.</p>${scenarios.map((v,i)=>`<article><h2>${v.name}</h2><p>${v.blurb}</p>${row(money(v.cash)+' • '+v.grid+' MW',v.months?v.months+' months':'No deadline')}${btn('start:'+i,'Start '+v.name,false,'primary')}</article>`).join('')}`)
  case 'guide':
-   return section('Field guide',`<h2>Your first expansion</h2><p>Choose Data hall. Place it on the white diamond by the yellow substation. You can also select your current hall to add a floor.</p>
+   return section('Field guide',`<h2>Your first expansion</h2><p>Choose Data hall. Place it on the marked plot by the yellow substation. You can also select your current hall to add a floor.</p>
    <h3>Power</h3><p>Lay lines from the regional tower or any connected substation. Drag to run several poles. Facilities need direct edge contact with a live pole, substation or grid. Buildings do not pass power along.</p>
    <p>Every substation level handles ${s.policies.includes('island')?25:20} MW. Your grid allocation and generators supply the power. The smaller of those limits sets your capacity. A shortage slows all halls.</p>
    <h3>Orders</h3><p>Unbooked GPUs sell automatically. Billionaires pay more, but they sometimes walk away. A default costs one invoice and ties up the racks for another month. A missing GPU costs ${money(t.fine)} each month. Orders get priority in signing order.</p>
@@ -116,11 +131,11 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
    return section('Politics',`<div class="person">${port(8)}<div><small>County council</small><h2>Mayor Dot Vanderhoof</h2></div></div>
     ${row('Public approval',t.support+'%')}${row('Grid allocation',s.quota+' MW')}${row('Cash available',money(s.cash))}
     ${row('Permit threshold',t.limit+'%',t.support>=t.limit?'good':'bad')}
-    ${row('Noise penalty',Math.min(4,Math.ceil(t.noise/3))+' points / mo')}
+    ${row('Substation limit',t.transformer+' MW')}${row('Noise penalty',Math.min(4,Math.ceil(t.noise/3))+' points / mo')}
     <p>Each January, voters grant 4 MW if approval reaches 55%. Otherwise they take 4 MW back.</p>
     ${policies.map((p,i)=>{
      const block=policyBlock(s,i)
-     return `${i===3?'<h3>Federal programs</h3>':i===6?'<h3>County financing</h3>':''}<article><h2>${p.title}</h2><p>${p.body}</p>${btn('enact:'+i,block||(p.cost>0?(p.id==='quota'?'Buy 12 MW':'Approve')+' • '+money(p.cost):'Issue bond'),!!block,'primary')}</article>`
+     return `${i===3?'<h3>Federal programs</h3>':i===6?'<h3>County financing</h3>':''}<article><h2>${p.title}</h2><p>${p.body}</p>${i===0&&t.transformer<t.supply+t.renewable+12?`<p class="note">Upgrade a substation to use more than ${t.transformer} MW.</p>`:''}${btn('enact:'+i,block||(p.cost>0?(p.id==='quota'?'Buy 12 MW':'Approve')+' • '+money(p.cost):'Issue bond'),!!block,'primary')}</article>`
     }).join('')}`)
  case 'research':{
    const current=s.study&&projects[s.study.index]
@@ -149,7 +164,7 @@ export function panel(id:string,s:State,t:Stats,opts:Options,selected?:Building,
  case 'status':case 'grid':case 'capacity':
    return section('Campus operations',`<h3>Power • ${weather[s.weather]}</h3>
     ${row('Grid allocation',s.quota+' MW')}${row('Available from utility',t.supply+' MW')}${row('Local generation',t.renewable+' MW')}${row('Battery reserve',t.units('battery')*4+' MW')}
-    ${row('Substation limit',t.transformer+' MW')}${row('Load / available',t.load+' / '+t.available+' MW','total '+(t.load>t.available?'bad':'good'))}
+    ${row('Substation limit',t.transformer+' MW')}${row('Load / available',t.load+' / '+t.available+' MW','total '+(t.load>t.available?'bad':'good'))}${t.available===t.transformer?'<p class="note">The substation limit sets your capacity. Upgrade a substation to use more power.</p>':''}
     <h3>Hardware</h3>${row('Installed GPUs',number(s.buildings.filter(b=>b.kind==='hall').reduce((n,b)=>n+b.level*1000,0)))}
     ${row('Cooling capacity',number(t.cooling)+' GPUs')}${row('GPUs online',number(t.gpus))}${t.idle?row('Client equipment removal',number(t.idle)+' GPUs','bad'):''}${row('In research',number(t.research))}${row('Disconnected sites',String(t.offline))}
     <p>${t.offline?'Run lines from the grid to the red markers. ':''}${t.load>t.transformer?'Upgrade a substation. ':t.load>t.available?'Build generators or ask the council for more power. ':''}${t.cooling<t.halls*1000?'Add a cooling tower. ':''}${t.committed>t.gpus-t.idle?'Upgrade a hall to fill your orders. ':''}${t.support<t.limit?'Fund the county fair to restore permits. ':''}</p>
