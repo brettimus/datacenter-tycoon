@@ -1,5 +1,5 @@
 import { each, place, compute, clamp, money, record, type Building, type State, type Stats } from './sim.ts'
-import { N, pos, lotIndex, lotTiles, type ParcelKind, type Tile } from './world.ts'
+import { N, pos, makeWorld, lotIndex, lotTiles, type ParcelKind, type Tile } from './world.ts'
 import { route } from './routing.ts'
 
 export const flights = [
@@ -42,20 +42,26 @@ export function preserveLots(s: State) {
   const taken = new Set<number>()
   for (const b of s.buildings) each(b, (i) => taken.add(i))
   for (const kind of ['cemetery', 'playground'] as const) {
+    if (kind === 'cemetery' && s.actions.paved) continue
     const original = lotIndex(s.actions, kind)
     if (lotTiles(original).some((i) => taken.has(i))) {
-      const space = [
-        [33, 32],
-        [33, 24],
-        [29, 26],
-        [37, 26],
-        [37, 30],
-        [37, 32],
-      ]
+      const world = makeWorld(s.scenario, s.actions)
       const other = lotIndex(s.actions, kind === 'cemetery' ? 'playground' : 'cemetery')
-      const free = space
-        .map(([x, y]) => pos(x, y))
-        .find((i) => i !== other && lotTiles(i).every((j) => !taken.has(j)))
+      for (const i of lotTiles(other)) taken.add(i)
+      for (const tile of world) if (tile.size > 1) for (const i of lotTiles(pos(tile.x, tile.y))) taken.add(i)
+      const distance = (i: number) =>
+        Math.abs((i % N) - (original % N)) + Math.abs(Math.floor(i / N) - Math.floor(original / N))
+      const free = world
+        .map((_, i) => i)
+        .filter(
+          (i) =>
+            i % N < N - 1 &&
+            i < N * (N - 1) &&
+            lotTiles(i).every(
+              (j) => !taken.has(j) && !world[j].civic && ['meadow', 'trees', 'lot'].includes(world[j].ground),
+            ),
+        )
+        .sort((a, b) => distance(a) - distance(b))[0]
       if (free !== undefined) s.actions[kind === 'cemetery' ? 'graveSite' : 'padSite'] = free
     }
   }
