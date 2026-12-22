@@ -23,12 +23,13 @@ function read(key:string):State|undefined{
  }catch{}
 }
 const saved=read(snapshot)
-const options:Options={audio:false,music:false,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,slot:saved?date(saved):''}
+const options:Options={night:false,audio:false,music:false,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches,slot:saved?date(saved):''}
 let state=read(auto)||start(),stats=compute(state)
 let speed=1,lastSpeed=1,screen='',bulletin='',selected:Building|undefined
 let dirty=true,toastId=0
 let scrollTool=0,tipTimer=0
 const keys=new Set<string>()
+let undo:State|undefined
 let saving=true
 scene.still=options.reduced
 if(state.scenario)scene.reset(state)
@@ -63,12 +64,13 @@ function tooltip(msg:string,x:number,y:number){
 function update(){
  hideTip()
  scrollTool=game.querySelector('.tools')?.scrollLeft||0
- game.innerHTML=hud(state,stats,scene,speed,options.audio||options.music)
+ game.innerHTML=hud(state,stats,scene,speed,options.audio||options.music,!!undo)
  game.querySelector('.tools')!.scrollLeft=scrollTool
  canvas.className=scene.tool==='select'?'':'build'
  dirty=true
 }
-function refresh(){
+function refresh(previous?:State){
+ undo=previous
  stats=compute(state)
  const goal=check(state,stats)
  if(goal)notice(goal.title+'  +'+money(goal.reward),'success')
@@ -83,6 +85,7 @@ function show(id:string){
  hideTip()
  keys.clear()
  scene.pointer=scene.focus=scene.wire=null
+ dialog.dataset.panel=id
  dialog.innerHTML=html
  dialog.setAttribute('aria-labelledby','page-title')
  if(!dialog.open){dialog.showModal();sfx('open')}
@@ -119,6 +122,7 @@ function changeState(v:State){
  scene.reset(v)
  scene.layer='normal'
  scene.tool='select'
+ toast.style.display='none'
  refresh()
  close()
 }
@@ -145,6 +149,22 @@ function act(cmd:string){
      sfx('click')
      update()
      if(dialog.open)show('menu')
+     break
+   case 'night':
+     scene.night=options.night=!options.night
+     scene.layer='normal'
+     update()
+     if(dialog.open)show('menu')
+     break
+   case 'undo':
+     if(undo){
+       undo.day=state.day
+       state=undo
+       selected=undefined
+       scene.pointer=scene.focus=scene.wire=null
+       refresh()
+       notice('Last site change undone.')
+     }
      break
    case 'music':options.music=!options.music;enableMusic(options.music);update();show('menu');break
    case 'motion':scene.still=options.reduced=!options.reduced;show('menu');break
@@ -185,10 +205,11 @@ function act(cmd:string){
    }
    case 'upgrade':case 'remove':{
      if(!selected)return
+     const previous=structuredClone(state)
      const e=a==='upgrade'?upgrade(state,selected):remove(state,selected)
      close()
      if(e)notice(e,'error')
-     else{choose('select');sfx(a==='remove'?'remove':'build');refresh()}
+     else{choose('select');sfx(a==='remove'?'remove':'build');scene.burst(selected);refresh(previous)}
      break
    }
    case 'continue':state.extended=true;store();close();break
@@ -291,10 +312,14 @@ canvas.addEventListener('pointerup',e=>{
  }
  if(plan.error){notice(plan.error,'error');return}
  if(!plan.list.length)return
- for(const item of plan.list)place(state,stats,scene.world,item)
+ const previous=structuredClone(state)
+ for(const item of plan.list){
+   place(state,stats,scene.world,item)
+   scene.burst(item)
+ }
  notice('−'+money(plan.cost)+' • '+catalog[plan.list[0].kind][0],scene.tool==='line'?'wire':'build',1600)
- refresh()
- if(stats.offline)notice('Connect the red sites with a power line.','alert')
+ refresh(previous)
+ if(stats.offline>compute(previous).offline)notice('Connect the red sites with a power line.','alert')
  if(scene.tool!=='line')choose('select')
 })
 let wheelTime=0
@@ -306,6 +331,7 @@ canvas.addEventListener('wheel',e=>{
  hideTip();dirty=true
 },{passive:false})
 document.addEventListener('keydown',e=>{
+ if(!dialog.open&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();act('undo');return}
  if(dialog.open||e.altKey||e.ctrlKey||e.metaKey)return
  const k=e.key.toLowerCase()
  if(e.repeat)return
@@ -313,6 +339,7 @@ document.addEventListener('keydown',e=>{
  else if(k==='escape')scene.tool==='select'?show('menu'):choose('select')
  else if(k==='g')rotate()
  else if(k==='h')act('home')
+ else if(k==='n')act('night')
  else if(k==='='||k==='+')act('in')
  else if(k==='-')act('out')
  else if(Number(k)>0&&Number(k)<=9)choose(tools[Number(k)])
@@ -338,11 +365,16 @@ function frame(now:number){
      state.day+=elapsed/800*[0,1,3,8][speed]
      if(state.day>=31){
        const won=state.won
+       const urgent=!!stats.fines||stats.offline||stats.load>stats.available
        const notes=settle(state)
        refresh()
-       if(state.lost&&!state.extended||state.won&&!won)show('ending')
+       if((state.lost&&!state.extended)||(state.won&&!won))show('ending')
        else if(state.defaults?.length)show('default')
        else if(state.event>=0)show('event')
+       else if(!urgent&&speed>1&&(stats.fines||stats.offline||stats.load>stats.available)){
+         setSpeed(0)
+         notice('Clock paused. Check the campus warning.','alert')
+       }
        else if(notes.length)notice(notes.join(' '),'alert',6200)
        else notice((state.history.at(-1)!.net>0?'+':'')+money(state.history.at(-1)!.net)+' • Month closed','cash',1700)
      }else if(old!==Math.floor(state.day))document.getElementById('date')!.textContent=date(state)

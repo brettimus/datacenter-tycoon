@@ -176,3 +176,54 @@ article small{color:#66604e}
  .hint{bottom:71px;max-width:46vw;font-size:11px;line-height:1.1}.hint b{white-space:normal}
  .view .square,.speeds .square{width:29px;height:29px}
 }
+.btn.undo{width:auto;padding:7px 12px 9px;margin-top:12px;font-size:13px;border-color:var(--ink);box-shadow:inset 0 -3px var(--shade),var(--shadow)}
+.changes{font:600 14px/1.6 var(--mono);background:#e2d9bf;padding:10px;margin:12px 0}
+dialog{max-height:calc(100dvh - var(--bar) - 36px);top:var(--bar)}
+dialog[data-panel=contracts]{width:min(1090px,94vw)}
+#tip{width:max-content;max-width:min(360px,92vw)}
+@media(max-width:1100px){
+ .actions{gap:4px}
+ .metric strong{font-size:23px}
+ .metric:has(strong){gap:4px}
+ .metric small{font-size:10px}
+ .metric:first-child{flex:1.28}
+}
+@media(max-width:900px){
+ .brand span{display:none}
+ .metric .ico{width:24px;height:24px}
+}
+@media(max-width:740px){
+ .metric small{font-size:9px}
+ .metric strong{font-size:21px}
+ .actions .square:not(:last-child){display:none}
+ .settings{display:grid;grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:540px){
+ .metric strong{font-size:19px}
+ .metric small{font-size:8px}
+ .btn.undo{margin-top:7px;font-size:11px;padding:5px 10px 7px}
+}
+@media(max-width:580px) and (min-height:720px){
+ .tools{display:grid;grid-template-columns:repeat(6,1fr);gap:3px}
+ .tool,.tool:first-child,.tool:last-child{width:auto;min-width:0;height:50px;justify-content:center;gap:0;padding:1px 0 4px;font-size:9px}
+ .tool .ico{height:30px;width:30px}
+ .tool span{display:block}
+ .tool:last-child{grid-column:span 2}
+ .time,.view{bottom:137px}
+ .hint{bottom:222px}
+}
+@media(max-height:500px){
+ dialog{top:0;max-height:96dvh}
+}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:10px}
+.cards article{margin:0;display:flex;flex-direction:column}
+.cards .person{min-height:74px;margin:0}
+.cards article>p{flex:1}
+.cards article>.btn{min-height:60px}
+.cards .row{font-size:13px}
+.cards .row b{font-size:13px}
+@media(min-width:1040px){
+ dialog[data-panel=contracts]:has(.cards:not(.current) article:only-child):not(:has(.current article:nth-child(2))){width:540px}
+}
+@media(max-width:740px){dialog[data-panel=contracts]{width:min(490px,94vw)}}
+@media(max-width:355px){.tool,.tool:first-child,.tool:last-child{font-size:8px}}

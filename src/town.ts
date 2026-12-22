@@ -176,7 +176,7 @@ function chairs({box,stroke}: Pen,time: number) {
 /** Persistent details use the same animation clock as the rest of the map. */
 export function drawTown(c: Ctx, s: State, t: Stats, time: number): void {
   const before=c.fillStyle
-  const d=(s as State & {decisions?:Record<string,number>}).decisions
+  const d=s.decisions
   if (d?.Kevin !== undefined) {
     const sub=s.buildings.find(b=>b.kind==='substation')
     if(sub){

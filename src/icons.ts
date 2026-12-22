@@ -22,6 +22,8 @@ const icons:Record<string,string>={
  home:p('M2 7V3h5v2H4v3H2zM13 3h5v5h-2V5h-3zM2 12h2v3h3v2H2zM16 12h2v5h-5v-2h3zM8 8h4v4H8z'),
  sound:p('M2 8h3l5-5v14l-5-5H2zM12 7h2v6h-2zM15 5h1v2h1v6h-1v2h-1z',ivory),
  mute:p('M2 8h3l5-5v14l-5-5H2zM12 7h2v2h-2zM16 7h2v2h-2zM14 9h2v2h-2zM12 11h2v2h-2zM16 11h2v2h-2z',ivory),
+ moon:p('M10 2H7v1H5v2H3v3H2v4h1v3h2v2h3v1h5v-1h2v-2h2v-3h-5v-1h-2V9H8V5h2zM15 3h1v2h2v1h-2v2h-1V6h-2V5h2z',ivory),
+ sun:p('M8 5h4v1h2v2h1v4h-1v2h-2v1H8v-1H6v-2H5V8h1V6h2zM9 1h2v3H9zM9 16h2v3H9zM1 9h3v2H1zM16 9h3v2h-3zM3 3h2v2H3zM15 3h2v2h-2zM3 15h2v2H3zM15 15h2v2h-2z',gold),
  menu:p('M3 4h14v2H3zM3 9h14v2H3zM3 14h14v2H3z',ivory),
  close:p('M4 3l6 6 6-6 1 1-6 6 6 6-1 1-6-6-6 6-1-1 6-6-6-6z',ivory),
  pause:p('M5 4h4v12H5zM11 4h4v12h-4z'),

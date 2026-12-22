@@ -1,3 +1,5 @@
+import {drawNight} from './night.ts'
+import {drawTown} from './town.ts'
 import {drawDetails} from './details.ts'
 import {N,pos,makeWorld} from './world.ts'
 import {catalog,clamp,quote,type Kind,type State,type Stats,type Building} from './sim.ts'
@@ -35,7 +37,14 @@ export class Scene{
  wire:Coord|null=null
  layer:'normal'|'power'|'plots'='normal'
  focus:Building|null=null
+ night=false
  still=false
+ bursts:{x:number,y:number,at:number,size:number}[]=[]
+ burst(b:Building){
+   if(this.still)return
+   const [x,y]=center(b)
+   this.bursts.push({x,y,at:performance.now(),size:catalog[b.kind][2]})
+ }
  constructor(canvas:HTMLCanvasElement){
    this.canvas=canvas
    this.home()
@@ -182,6 +191,23 @@ export class Scene{
    }
    scene.sort((a,b)=>a.y-b.y)
    for(const o of scene)o.render()
+   drawTown(c,s,t,time)
+   if(this.night&&!power)drawNight(c,s,t,this.world,this.left,this.top,time)
+   if(this.bursts.length){
+     this.bursts=this.bursts.filter(v=>clock-v.at<600)
+     for(const v of this.bursts){
+       const age=Math.max(0,(clock-v.at)/600)
+       for(let i=0;i<16;i++){
+         const a=i/16*Math.PI*2
+         const radius=(v.size*20+age*10)
+         const u=v.x+Math.round(Math.cos(a)*radius)
+         const d=v.y+Math.round(Math.sin(a)*radius*.5-age*(10+i%4*4))
+         const size=Math.ceil((1-age)*4)
+         c.fillStyle=['#fff2b6','#fbd569','#eea841','#fffae9'][i%4]
+         c.fillRect(u,d,size,size)
+       }
+     }
+   }
    if(mode==='hall'&&s.rank===0&&!quote(s,t,this.world,{kind:'hall',x:21,y:23,level:1}).error){
      const [x,y]=point(21.5,23.5)
      diamond(c,x,y,64,'#ffec716b','#fffed2')
