@@ -26,8 +26,15 @@ export const catalog = {
   solar: ['Solar farm', 55000, 2, 0, 450, 'Supplies up to 6 MW in sunny months. Connect to the grid.'],
   wind: ['Wind farm', 79000, 1, 0, 750, 'Generates 3–9 MW depending on wind. Neighbors object to turbines.'],
   battery: ['Battery', 46000, 1, 0, 300, 'Buffers 4 MW during grid cuts and demand spikes.'],
-  park: ['Park', 19000, 1, 0, 600, 'Offsets noise. Adds 4 points of approval while it stays open.'],
-  office: ['Office', 72000, 1, 1, 1800, 'Sales staff raise spot prices by 10% per office level, up to 50%.'],
+  park: ['Park', 19000, 1, 0, 600, 'Adds 4 approval. Absorbs 3 noise beside a hall or turbine, 1 elsewhere.'],
+  office: [
+    'Office',
+    72000,
+    1,
+    1,
+    1800,
+    'Raises spot prices by 10% per level, up to 50%. Staff can negotiate a smaller order each quarter.',
+  ],
   grid: [
     'Regional grid',
     0,
@@ -208,6 +215,15 @@ export function start(scenario = 0, seed = Date.now() % 1000000): State {
   return s
 }
 const masks = [-N, 1, N, -1]
+export function parkBuffer(taken: Map<number, Building>, x: number, y: number) {
+  return masks.some((d) => {
+    const i = pos(x, y) + d
+    const k = taken.get(i)?.kind
+    return Math.abs((i % N) - x) <= 1 && (k === 'wind' || k === 'hall')
+  })
+    ? 3
+    : 1
+}
 export function compute(s: State) {
   const cells = new Uint8Array(N * N)
   const taken = new Map<number, Building>()
@@ -296,10 +312,8 @@ export function compute(s: State) {
   const offline = s.buildings.filter((b) => !online(b)).length
   const limit = policy('permit') ? 15 : 30
   const support = clamp(s.approval + units('park') * 4, 0, 100)
-  const noise = Math.max(
-    0,
-    racks - 3 * custom('quiet') + wind - units('park') * 2 - (policy('quiet') ? 6 : 2),
-  )
+  const buffer = s.buildings.reduce((n, b) => n + (b.kind === 'park' ? parkBuffer(taken, b.x, b.y) : 0), 0)
+  const noise = Math.max(0, racks - 3 * custom('quiet') + wind - buffer - (policy('quiet') ? 6 : 2))
   return {
     rushUnits,
     rushCash,
@@ -336,6 +350,7 @@ export function compute(s: State) {
     committed,
     offline,
     support,
+    buffer,
     noise,
     supply,
     limit,
@@ -499,9 +514,20 @@ function refresh(s: State) {
     })
   }
 }
-export function sign(s: State, id: number) {
-  const o = s.offers.find((v) => v.id === id)
+// Each quarter the sales desk can trade a lower rate for a four-month booking.
+// A smaller order retains the same client and default risk.
+export function counter(s: State, t: Stats, o: Order): Order | undefined {
+  if (!t.units('office') || s.actions.counter === 1 + Math.floor(s.month / 3) || o.qty < 500) return
+  const qty = Math.floor(Math.min(t.free, o.qty / 2) / 250) * 250
+  if (!qty) return
+  return { ...o, qty, rate: o.rate - 10, left: 4 }
+}
+export function sign(s: State, id: number, negotiate = false) {
+  const offer = s.offers.find((v) => v.id === id)
+  if (!offer) return false
+  const o = negotiate ? counter(s, compute(s), offer) : offer
   if (!o) return false
+  if (negotiate) s.actions.counter = 1 + Math.floor(s.month / 3)
   s.orders.push(o)
   s.actions.signed = 1
   s.offers = s.offers.filter((v) => v.id !== id)
@@ -581,7 +607,8 @@ export function settle(s: State) {
     s.approval +
       (t.heating ? 1 : 0) -
       Math.min(4, Math.ceil(t.noise / 3)) -
-      (t.fines ? 2 : 0) - (t.overtime ? 4 : 0) +
+      (t.fines ? 2 : 0) -
+      (t.overtime ? 4 : 0) +
       (t.noise === 0 && t.support < 65 ? 1 : 0),
     0,
     100,
