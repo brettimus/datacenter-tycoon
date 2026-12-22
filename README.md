@@ -22,7 +22,19 @@ It’s 1998. You bought the old telephone exchange. Connect data halls to the re
 | Ironwood | 14,000 | 9 | 36 months |
 | Free play | Open | Open | None |
 
-All three campaigns require a profitable December. Deliver every GPU for at least four months, including the final month, to earn credit for an order. The research lab takes spare capacity after contracts. The menu keeps track of your fastest charters and eight county fair ribbons.
+All three campaigns require a profitable December. Deliver every GPU for at least four months, including the final month, to earn credit for an order. The research lab takes spare capacity after contracts. The menu keeps track of your fastest charters and ten county fair ribbons.
+
+## County projects
+
+Select the rocket in the toolbar or press **P**. Both projects are available on the first day.
+
+**Plot 14.** Pave the Lutheran cemetery for $40,000. Each vacant plot earns $1,000 a month. Build on a plot and the meter stops. The whole lot fits one data hall. Switch to night view after construction. The previous tenant still visits.
+
+**The county playground.** Replace the swings with a launchpad. On a fresh map, the pad, four power poles and first flight cost $343,000. The school will accept new swings across town for an extra $60,000. Check the approval forecast before the council votes.
+
+Select **Mission control** to launch. The pad needs 2 MW. Each flight adds 1,500 GPUs and $12,000 in monthly costs. The station has room for three modules. Flights must be at least two months apart. If the grid goes down, the station keeps filling orders.
+
+[![A rocket carrying the first server module lifts off beside the Pell Junction water tower](docs/launch.png)](https://dctycoon.boots.lol/)
 
 ## When the phone rings
 
@@ -48,6 +60,7 @@ Select a short job to compare fixes. **Overdrive** runs cooled racks 25% faster 
 | Zoom | Wheel, pinch or + and − |
 | Pause or resume | Space or the clock controls |
 | Pick a building | 1 through 9 |
+| County projects | P or the rocket button |
 | Cancel a tool | Esc or right-click |
 | Undo a site change | Undo button, Command-Z or Ctrl-Z before the next transaction or month end |
 | Power and plot overlays | G |
