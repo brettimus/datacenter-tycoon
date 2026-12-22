@@ -1,19 +1,34 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#202738">
-  <meta name="description" content="Build a server farm, win over the county and collect on the promises of AI billionaires. A free isometric management game.">
-  <link rel="icon" href="/rack.svg">
-  <title>Datacenter Tycoon</title>
-</head>
-<body>
-  <canvas id="map" aria-label="Isometric county map"></canvas>
-  <div id="game"></div>
-  <div id="toast" role="status"></div>
-  <div id="tip"></div>
-  <dialog id="dialog"></dialog>
-  <script type="module" src="/src/main.ts"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#202738" />
+    <meta
+      name="description"
+      content="Build a server farm, win over the county and collect on the promises of AI billionaires. A free isometric management game."
+    />
+    <link rel="icon" href="/rack.svg" />
+    <meta property="og:title" content="Datacenter Tycoon" />
+    <meta
+      property="og:description"
+      content="The county wants 40 jobs. Your client wants 10,000 GPUs by Tuesday."
+    />
+    <meta property="og:url" content="https://dctycoon.boots.lol/" />
+    <meta property="og:image" content="https://dctycoon.boots.lol/campus.png" />
+    <meta
+      property="og:image:alt"
+      content="Two server halls, a cooling tower and a solar farm on the edge of Pell Junction"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <title>Datacenter Tycoon</title>
+  </head>
+  <body>
+    <canvas id="map" aria-label="Isometric county map"></canvas>
+    <div id="game"></div>
+    <div id="toast" role="status"></div>
+    <div id="tip"></div>
+    <dialog id="dialog"></dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
 </html>

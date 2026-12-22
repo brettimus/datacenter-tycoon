@@ -56,8 +56,18 @@ class Brush {
 
   // A cuboid rasterized in vertical strips keeps the two-pixel stair step
   // flush across stacked floors and neighboring roofs.
-  box(u: number, v: number, w: number, d: number, z: number, h: number, paint: Paint, border: string | null = ink) {
-    const x = 2 * (u - v), y = u + v - z
+  box(
+    u: number,
+    v: number,
+    w: number,
+    d: number,
+    z: number,
+    h: number,
+    paint: Paint,
+    border: string | null = ink,
+  ) {
+    const x = 2 * (u - v),
+      y = u + v - z
     const front = 2 * (w - d)
     for (let i = -2 * d; i < 2 * w; i++) {
       const near = y + w + d - Math.floor(Math.abs(i - front + 0.5) / 2)
@@ -186,9 +196,11 @@ function hall(b: Brush, level: number, powered: boolean) {
 }
 
 function fence(b: Brush, x: number, y: number, dx: number, dy: number, bays: number) {
-  const end = x + dx * bays, bottom = y + dy * bays
+  const end = x + dx * bays,
+    bottom = y + dy * bays
   for (let i = 0; i < bays; i++) {
-    const xp = x + dx * i, yp = y + dy * i
+    const xp = x + dx * i,
+      yp = y + dy * i
     b.line(xp, yp - 5, xp + dx, yp, '#34454f91')
     b.line(xp, yp, xp + dx, yp - 5, '#34454f91')
   }
@@ -201,7 +213,8 @@ function fence(b: Brush, x: number, y: number, dx: number, dy: number, bays: num
 function lattice(b: Brush, x: number, y: number) {
   // Angle-iron legs flare out at the base.
   for (const sign of [-1, 1]) {
-    const toe = x + 12 * sign, knee = x + 5 * sign
+    const toe = x + 12 * sign,
+      knee = x + 5 * sign
     b.oval(toe, y, 4, 2, ink)
     b.oval(toe, y - 1, 3, 1, steel[0])
     b.line(toe, y, knee, y - 31, ink)
@@ -214,7 +227,8 @@ function lattice(b: Brush, x: number, y: number) {
     b.line(knee, y - 30, x + sign * 20, y - 41, steel[1])
     b.line(x + sign * 3, y - 49, x + sign * 15, y - 56, ink)
   }
-  let prev = 11, start = 1
+  let prev = 11,
+    start = 1
   for (const h of [14, 24, 32, 41, 49, 56]) {
     const width = Math.round(2 + 9 * (1 - h / 60) ** 2)
     b.line(x - prev, y - start, x + width, y - h, ink)
@@ -294,7 +308,8 @@ function substation(b: Brush, level: number, powered: boolean) {
   fence(b, 52, -2, -8, -4, 6)
   // Busbars and ceramic standoffs
   for (let i = 0; i < 4; i++) {
-    const x = 4 + i * 10, y = -21 + i * 5
+    const x = 4 + i * 10,
+      y = -21 + i * 5
     b.oval(x, y, 4, 2, '#4d6170')
     b.rect(x - 1, y - 14, 3, 15, ink)
     b.rect(x - 1, y - 13, 1, 14, white)
@@ -313,7 +328,8 @@ function substation(b: Brush, level: number, powered: boolean) {
   b.flat(-9, -6, 13, 11, h + 3, '#d97b21')
   b.flat(-8, -5, 11, 9, h + 3, '#ffbe37')
   for (let i = 0; i < 3; i++) {
-    const x = -6 + 9 * i, y = i * 4 - 15 - h
+    const x = -6 + 9 * i,
+      y = i * 4 - 15 - h
     insulator(b, x, y, 12)
     insulator(b, x - 10, y + 6, 8)
   }
@@ -348,7 +364,8 @@ function powerLine(b: Brush, mask: number, powered: boolean) {
     }
     for (let i = 0; i < 4; i++) {
       if (!(mask & (1 << i))) continue
-      const dx = i < 2 ? 1 : -1, dy = i === 1 || i === 2 ? 1 : -1
+      const dx = i < 2 ? 1 : -1,
+        dy = i === 1 || i === 2 ? 1 : -1
       if (mask & (16 << i)) {
         const col = dx * (h === 20 ? 15 : 18)
         b.line(dx * 5, -h - 2, col, dy * 8 - 7, ink)
@@ -500,8 +517,20 @@ function cooling(b: Brush, level: number) {
     const stripe = j < 1 || (j >= h - 14 && j < h - 9)
     for (let x = -w; x <= w; x++) {
       const shade = stripe ? copper : ivory
-      const color = x === -w || x === w ? ink : x < -w * 0.6 ? shade[1] : x < 0 ? shade[0] :
-        x < w * 0.4 ? shade[1] : x < w * 0.75 ? shade[2] : stripe ? '#ae351a' : '#6e8190'
+      const color =
+        x === -w || x === w
+          ? ink
+          : x < -w * 0.6
+            ? shade[1]
+            : x < 0
+              ? shade[0]
+              : x < w * 0.4
+                ? shade[1]
+                : x < w * 0.75
+                  ? shade[2]
+                  : stripe
+                    ? '#ae351a'
+                    : '#6e8190'
       const dy = Math.round(Math.sqrt(w * w - x * x) / 2)
       b.rect(x, y + dy, 1, 3, color)
     }
@@ -519,7 +548,7 @@ function wind(b: Brush, level: number) {
   b.oval(0, -1, 8, 4, steel[1])
   b.oval(0, -2, 8, 4, chalk)
   for (let i = 2; i < h; i++) {
-    const w = Math.round(4 - 2.5 * i / h)
+    const w = Math.round(4 - (2.5 * i) / h)
     const stripe = i < 6 || (i > 9 && i < 13)
     b.rect(-w, -i, w * 2 + 1, 1, ink)
     b.rect(1 - w, -i, w * 2 - 1, 1, stripe ? copper[2] : ivory[2])
@@ -532,15 +561,18 @@ function wind(b: Brush, level: number) {
 function rotor(b: Brush, level: number, phase: number) {
   const h = 45 + level * 4
   for (let i = 0; i < 3; i++) {
-    const angle = (phase / 24 + i) * Math.PI * 2 / 3
-    const c = Math.cos(angle), s = Math.sin(angle)
+    const angle = ((phase / 24 + i) * Math.PI * 2) / 3
+    const c = Math.cos(angle),
+      s = Math.sin(angle)
     for (let r = 1; r <= 24; r++) {
-      const x = Math.round(c * r - 3), y = Math.round(s * r - h)
+      const x = Math.round(c * r - 3),
+        y = Math.round(s * r - h)
       const w = r >= 15 || r < 4 ? 1 : 2
       b.rect(x - w, y - w, 2 * w + 1, 2 * w + 1, ink)
     }
     for (let r = 1; r <= 24; r++) {
-      const x = Math.round(c * r - 3), y = Math.round(s * r - h)
+      const x = Math.round(c * r - 3),
+        y = Math.round(s * r - h)
       const w = r >= 15 || r < 4 ? 0 : 1
       b.rect(x - w, y - w, 2 * w + 1, 2 * w + 1, r > 20 || r === 18 ? copper[1] : white)
       if (w) b.rect(x, y + 1, 2, 1, ivory[2])
@@ -568,7 +600,10 @@ function activity(b: Brush, level: number, phase: number) {
   b.beacon(-38, -roof - 15, phase === 0)
   // Alternating fan blade positions and data cabinet lights
   if (phase % 2) {
-    for (const [x, y] of [[-4, -roof - 13], [10, -roof - 6]]) {
+    for (const [x, y] of [
+      [-4, -roof - 13],
+      [10, -roof - 6],
+    ]) {
       b.oval(x, y, 4, 2, '#536677')
       b.line(x - 4, y - 1, x + 4, y + 1, ink)
       b.line(x + 2, y - 2, x - 2, y + 2, ink)
@@ -576,12 +611,12 @@ function activity(b: Brush, level: number, phase: number) {
     }
   }
   for (let i = -8; i < 8; i += 6) {
-    const v = i + 1 + (phase + i + 8) % 3
+    const v = i + 1 + ((phase + i + 8) % 3)
     b.edge(13, v, 8, 13, v + 1, 8, amber)
   }
 }
 
-type Sprite = { canvas: HTMLCanvasElement, dx: number, dy: number }
+type Sprite = { canvas: HTMLCanvasElement; dx: number; dy: number }
 const atlas = new Map<string, Sprite>()
 
 function paint(kind: string, level: number, powered: boolean, mask: number, phase: number): Sprite {
@@ -604,19 +639,29 @@ function paint(kind: string, level: number, powered: boolean, mask: number, phas
       grid(b)
       b.beacon(-13, -67, phase === 0)
       break
-    case 'substation': substation(b, level, powered); break
-    case 'line': powerLine(b, mask, powered); break
-    case 'solar': solar(b, level); break
+    case 'substation':
+      substation(b, level, powered)
+      break
+    case 'line':
+      powerLine(b, mask, powered)
+      break
+    case 'solar':
+      solar(b, level)
+      break
     case 'wind':
       wind(b, level)
       rotor(b, level, phase)
       break
-    case 'office': office(b, level, powered); break
+    case 'office':
+      office(b, level, powered)
+      break
     case 'cooling':
       cooling(b, level)
       if (powered) mist(b, -28 - level * 4, phase)
       break
-    case 'battery': battery(b, level, powered); break
+    case 'battery':
+      battery(b, level, powered)
+      break
     case 'park':
       park(b)
       b.rect(-6, -12 + phase, 1, 2, white)
@@ -632,8 +677,16 @@ function paint(kind: string, level: number, powered: boolean, mask: number, phas
  * The low four mask bits indicate NE, SE, SW, NW line connections.
  * Set the matching high bit for a connection to a building instead of a pole.
  */
-export function drawFacility(ctx: CanvasRenderingContext2D, kind: string, x: number, y: number,
-  time: number, level: number, powered: boolean, mask: number): void {
+export function drawFacility(
+  ctx: CanvasRenderingContext2D,
+  kind: string,
+  x: number,
+  y: number,
+  time: number,
+  level: number,
+  powered: boolean,
+  mask: number,
+): void {
   let phase = 0
   if (kind === 'wind') phase = Math.floor(time / 55) % 24
   if (kind === 'grid') phase = time % 1800 < 200 ? 0 : 1

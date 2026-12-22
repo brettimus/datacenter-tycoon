@@ -10,8 +10,10 @@ test('the checked-in assembly is current and actually runs', () => {
   assert.equal(networkBackend, 'wasm')
 })
 
-test('a browser policy can block assembly without disconnecting loads', async t => {
-  t.mock.method(WebAssembly, 'Module', function () { throw new Error('Wasm is blocked') })
+test('a browser policy can block assembly without disconnecting loads', async (t) => {
+  t.mock.method(WebAssembly, 'Module', function () {
+    throw new Error('Wasm is blocked')
+  })
   const fallback = await import('../src/network.ts?blocked')
   assert.equal(fallback.networkBackend, 'js')
   assert.deepEqual([...fallback.connect(Uint8Array.of(2, 1, 3, 1), 4)], [1, 1, 1, 0])
@@ -19,21 +21,11 @@ test('a browser policy can block assembly without disconnecting loads', async t 
 
 for (const solver of [connectReference, connect]) {
   test(solver.name + ' handles junctions, rings, isolated loads, and several feeds', () => {
-    const cells = Uint8Array.of(
-      2, 1, 1, 3, 1, 1,
-      1, 3, 1, 0, 0, 0,
-      1, 1, 1, 3, 3, 2,
-      3, 0, 0, 0, 1, 3,
-    )
+    const cells = Uint8Array.of(2, 1, 1, 3, 1, 1, 1, 3, 1, 0, 0, 0, 1, 1, 1, 3, 3, 2, 3, 0, 0, 0, 1, 3)
     const original = cells.slice()
     const result = solver(cells, 6)
     assert.deepEqual(cells, original)
-    assert.deepEqual([...result], [
-      1, 1, 1, 1, 0, 0,
-      1, 1, 1, 0, 0, 0,
-      1, 1, 1, 1, 1, 1,
-      1, 0, 0, 0, 0, 1,
-    ])
+    assert.deepEqual([...result], [1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1])
   })
 
   test(solver.name + ' never wraps, bridges diagonals or feeds through consumers', () => {
@@ -57,9 +49,9 @@ test('repeated solves retain earlier results and reset all state after memory gr
   const snapshot = connect(Uint8Array.of(2, 1, 3), 3)
   const cells = new Uint8Array(513 * 513).fill(1)
   cells[cells.length - 1] = 2
-  assert.ok(connect(cells, 513).every(x => x === 1))
-  assert.ok(connect(cells.fill(2), 513).every(x => x === 1))
-  assert.ok(connect(cells.fill(1), 513).every(x => x === 0))
+  assert.ok(connect(cells, 513).every((x) => x === 1))
+  assert.ok(connect(cells.fill(2), 513).every((x) => x === 1))
+  assert.ok(connect(cells.fill(1), 513).every((x) => x === 0))
   assert.deepEqual([...connect(Uint8Array.of(3, 3, 3), 1)], [0, 0, 0])
   assert.deepEqual([...snapshot], [1, 1, 1])
 })

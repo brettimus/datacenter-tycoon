@@ -3,16 +3,32 @@ import assert from 'node:assert/strict'
 import { runCampaign } from '../scripts/campaign.mjs'
 import { clients, events } from '../src/press.ts'
 import {
-  catalog, check, compute, enact, objectives, place, policies, policyBlock, quote,
-  refund, remove, resolve, scenarios, settle, sign, start, upgrade, upgradeCost,
+  catalog,
+  check,
+  compute,
+  enact,
+  objectives,
+  place,
+  policies,
+  policyBlock,
+  quote,
+  refund,
+  remove,
+  resolve,
+  scenarios,
+  settle,
+  sign,
+  start,
+  upgrade,
+  upgradeCost,
 } from '../src/sim.ts'
 import { makeWorld, N, pos } from '../src/world.ts'
 
 const world = makeWorld(10)
 const make = (kind, x, y) => ({ kind, x, y, level: 1 })
-const find = (s, kind) => s.buildings.find(b => b.kind === kind)
+const find = (s, kind) => s.buildings.find((b) => b.kind === kind)
 const build = (s, kind, x, y) => place(s, compute(s), world, make(kind, x, y))
-const policy = id => policies.findIndex(p => p.id === id)
+const policy = (id) => policies.findIndex((p) => p.id === id)
 
 test('the first invoice pays for electricity, maintenance and interest exactly once', () => {
   const s = start(0, 10)
@@ -29,7 +45,7 @@ test('the first invoice pays for electricity, maintenance and interest exactly o
   const cash = s.cash
   settle(s)
   assert.equal(s.cash, cash + 14400)
-  assert.deepEqual(s.history, [{net: 14400, cash: s.cash, gpus: 1000}])
+  assert.deepEqual(s.history, [{ net: 14400, cash: s.cash, gpus: 1000 }])
   assert.equal(s.earned, 31000)
   assert.equal(s.fees, 0)
 })
@@ -38,7 +54,7 @@ test('placement checks every tile, land protection, roads, cash and outer bounda
   const s = start(0, 10)
   const before = structuredClone(s)
   for (const ground of ['river', 'bridge', 'field', 'lot']) {
-    const {x, y} = world.find(tile => tile.ground === ground)
+    const { x, y } = world.find((tile) => tile.ground === ground)
     assert.ok(build(s, 'line', x, y), ground)
   }
   assert.ok(build(s, 'hall', 22, 24)) // Only the eastern half overlaps.
@@ -56,11 +72,11 @@ test('placement checks every tile, land protection, roads, cash and outer bounda
 
 test('forest removal is paid once, and demolition refunds only the structure', () => {
   const s = start(0, 10)
-  const {x, y} = world.find(tile => tile.ground === 'trees')
+  const { x, y } = world.find((tile) => tile.ground === 'trees')
   const park = make('park', x, y)
   const initial = s.cash
   const base = catalog.park[1]
-  assert.deepEqual(quote(s, compute(s), world, park), {cost: base + 1500, error: ''})
+  assert.deepEqual(quote(s, compute(s), world, park), { cost: base + 1500, error: '' })
   assert.equal(place(s, compute(s), world, park), '')
   assert.ok(s.cleared.includes(pos(x, y)))
   assert.equal(s.cash, initial - base - 1500)
@@ -71,7 +87,7 @@ test('forest removal is paid once, and demolition refunds only the structure', (
 
 test('cutting and repairing a feeder disconnects and restores the entire campus', () => {
   const s = start(0, 10)
-  const pole = s.buildings.find(b => b.x === 24 && b.y === 20)
+  const pole = s.buildings.find((b) => b.x === 24 && b.y === 20)
   assert.equal(remove(s, pole), '')
   const cut = compute(s)
   assert.equal(cut.gpus, 0)
@@ -142,8 +158,9 @@ test('orders use signing priority and charge a fine for each undelivered GPU', (
   assert.equal(t.free, 0)
   const initial = s.cash
   settle(s)
-  assert.equal(s.cash, initial + t.sales - t.fines - t.power - t.upkeep)
-  assert.equal(s.earned, t.sales)
+  const badDebt = s.defaults.reduce((n, d) => n + d.loss, 0)
+  assert.equal(s.cash, initial + t.sales - t.fines - t.power - t.upkeep - badDebt)
+  assert.equal(s.earned, t.sales - badDebt)
   assert.equal(s.fees, t.fines)
   assert.equal(small.good, 1)
   assert.equal(medium.good, 0)
@@ -156,8 +173,8 @@ test('a fulfilled short order gets credit, and active customers cannot bid again
   for (let i = 0; i < 3; i++) settle(s)
   assert.equal(s.completed, 0)
   assert.equal(order.left, 1)
-  assert.ok(s.offers.every(o => o.client !== order.client))
-  assert.equal(new Set(s.offers.map(o => o.client)).size, s.offers.length)
+  assert.ok(s.offers.every((o) => o.client !== order.client))
+  assert.equal(new Set(s.offers.map((o) => o.client)).size, s.offers.length)
   resolve(s, 1)
   settle(s)
   assert.equal(s.completed, 1)
@@ -168,12 +185,22 @@ test('a client withdrawal stops future revenue and gives no completion credit', 
   const s = start(0, 4)
   const risky = s.offers[2]
   assert.equal(sign(s, risky.id), true)
+  const cash = s.cash
+  const forecast = compute(s)
   const notices = settle(s)
+  assert.equal(s.cash, cash + forecast.net - forecast.sales)
+  assert.equal(s.history[0].net, forecast.net - forecast.sales)
+  assert.equal(s.earned, 0)
+  assert.equal(compute(s).idle, 1000)
+  assert.equal(compute(s).spot, 0)
   assert.ok(notices.includes(clients[risky.client].twist))
   assert.equal(s.orders.length, 0)
   assert.equal(s.completed, 0)
   assert.equal(compute(s).sales, 0)
   assert.equal(compute(s).fines, 0)
+  settle(s)
+  assert.equal(compute(s).idle, 0)
+  assert.ok(compute(s).spot > 0)
 })
 
 test('milestone rewards pay once even when several goals are met in one tick', () => {
@@ -209,9 +236,13 @@ test('low support blocks permits and quota votes until local support recovers', 
 })
 
 test('annual utility votes grant or reclaim 4 MW and never lower the quota below 4 MW', () => {
-  for (const [approval, quota, expected] of [[60, 24, 28], [40, 24, 20], [40, 6, 4]]) {
+  for (const [approval, quota, expected] of [
+    [60, 24, 28],
+    [40, 24, 20],
+    [40, 6, 4],
+  ]) {
     const s = start(0, 10)
-    Object.assign(s, {month: 10, approval, quota})
+    Object.assign(s, { month: 10, approval, quota })
     settle(s)
     assert.equal(s.quota, quota)
     settle(s)
