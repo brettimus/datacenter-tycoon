@@ -1,0 +1,194 @@
+import {N,pos,makeWorld} from './world.ts'
+import {catalog,clamp,quote,type Kind,type State,type Stats,type Building} from './sim.ts'
+import {point,car,diamond,drawTerrain} from './terrain.ts'
+import {drawScenery} from './village.ts'
+import {drawFacility} from './sprites.ts'
+import {life,cows,ducks} from './life.ts'
+
+export type Tool=Kind|'remove'|'select'
+export type Coord={x:number,y:number}
+export function run(from:Coord,to:Coord):Building[]{
+ const dx=to.x-from.x,dy=to.y-from.y
+ const length=Math.abs(dx)+Math.abs(dy)
+ const list:Building[]=[]
+ let {x,y}=from
+ for(let j=0;j<=length;j++){
+   list.push({kind:'line',level:1,x,y})
+   if(x!==to.x)x+=Math.sign(dx)
+   else y+=Math.sign(dy)
+ }
+ return list
+}
+export const center=(b:Building)=>{const [x,y]=point(b.x,b.y);return [x,y+16*(catalog[b.kind][2]-1)] as const}
+const scaleSteps=[.75,1,1.25,1.5,1.75,2,2.5,3,4]
+export class Scene{
+ canvas:HTMLCanvasElement
+ world=makeWorld()
+ terrain=drawTerrain(this.world)
+ sorted=this.world.slice().sort((a,b)=>a.x+a.y-b.x-b.y)
+ zoom=1
+ cx=0
+ cy=0
+ tool:Tool='select'
+ pointer:Coord|null=null
+ wire:Coord|null=null
+ layer:'normal'|'power'|'plots'='normal'
+ focus:Building|null=null
+ still=false
+ constructor(canvas:HTMLCanvasElement){
+   this.canvas=canvas
+   this.home()
+ }
+ reset(s:State){
+   this.world=makeWorld(s.scenario)
+   this.terrain=drawTerrain(this.world)
+   this.sorted=this.world.slice().sort((a,b)=>a.x+a.y-b.x-b.y)
+   this.pointer=this.wire=this.focus=null
+   this.home()
+ }
+ home(){
+   this.zoom=innerWidth<620?1.25:innerHeight>970?2.5:innerWidth>=1400&&innerHeight>=820?2:innerWidth>1150?1.75:1.5
+   this.cx=N*32+12;this.cy=16*49-12
+   this.resize()
+ }
+ resize(){
+   this.canvas.width=Math.ceil(innerWidth/this.zoom)
+   this.canvas.height=Math.ceil(innerHeight/this.zoom)
+ }
+ scale(by:number,px=innerWidth/2,py=innerHeight/2){
+   const z=this.zoom
+   this.zoom=scaleSteps[clamp(scaleSteps.indexOf(z)+by,0,scaleSteps.length-1)]
+   this.cx+=(px-innerWidth/2)*(1/z-1/this.zoom)
+   this.cy+=(py-innerHeight/2)*(1/z-1/this.zoom)
+   this.pan(0,0)
+   this.resize()
+ }
+ pan(x:number,y:number){
+   this.cx-=x/this.zoom;this.cy-=y/this.zoom
+   const a=this.cx/32-N,b=this.cy/16-1
+   const [u,v]=point(clamp((b+a)/2,1,N-2),clamp((b-a)/2,1,N-2))
+   this.cx=u;this.cy=v
+ }
+ jump(b:Building){[this.cx,this.cy]=center(b)}
+ get left(){return Math.round(this.cx-this.canvas.width/2)}
+ get top(){return Math.round(this.cy-this.canvas.height/2)}
+ coord(px:number,py:number){
+   const x=(px*this.canvas.width/innerWidth+this.left)/32-N
+   const y=(py*this.canvas.height/innerHeight+this.top)/16-1
+   return {x:Math.round((y+x)/2),y:Math.round((y-x)/2)}
+ }
+ hit(s:State,t:Stats,px:number,py:number){
+   const {x,y}=this.coord(px,py)
+   const hit=t.taken.get(pos(x,y))
+   const u=px/this.zoom+this.left,v=py/this.zoom+this.top
+   let found=hit,best=hit?center(hit)[1]:0
+   for(const b of s.buildings){
+     const [a,d]=center(b)
+     const w=catalog[b.kind][2]*24
+     const h=b.kind==='wind'?63:b.kind==='hall'?28+b.level*11:b.kind==='grid'?40:23
+     if(d>best&&Math.abs(u-a)<(b.kind==='line'?7:w)&&v<=d&&v>=d-h-w/3+Math.abs(u-a)/2){best=d;found=b}
+   }
+   return found
+ }
+ plan(s:State,t:Stats){
+   const p=this.pointer,k=this.tool
+   if(!p||k==='select'||k==='remove')return {list:[],error:'',cost:0}
+   const list=k==='line'&&this.wire?run(this.wire,p).filter(b=>t.taken.get(pos(b.x,b.y))?.kind!=='line'):[{kind:k,...p,level:1}]
+   let error='',cost=0
+   for(const b of list){
+     const q=quote(s,t,this.world,b)
+     cost+=q.cost
+     if(q.error)error=q.error
+   }
+   if(cost>s.cash)error='Insufficient funds'
+   return {list,error,cost}
+ }
+ paint(s:State,t:Stats,clock:number){
+   const time=this.still?0:clock
+   const {width:w,height:h}=this.canvas
+   const c=this.canvas.getContext('2d',{alpha:false})!
+   c.imageSmoothingEnabled=false
+   c.fillStyle='#78adc2';c.fillRect(0,0,w,h)
+   c.save()
+   c.translate(-this.left,-this.top)
+   c.drawImage(this.terrain,0,0)
+   const inside=(x:number,y:number)=>x>=this.left-76&&x<this.left+w+76&&y>=this.top-44&&y<this.top+h+128
+   const mode=this.tool,building=mode!=='remove'&&mode!=='select'
+   const power=this.layer==='power'
+   if(power){c.fillStyle='#152e4e6a';c.fillRect(this.left,this.top,w,h)}
+   const {list,error}=this.plan(s,t)
+   const scene:{y:number,render:()=>void}[]=[]
+   for(const tile of this.sorted){
+     const [x,y]=point(tile.x,tile.y)
+     if(!inside(x,y))continue
+     const i=pos(tile.x,tile.y),g=tile.ground
+     if(g==='river'){
+       c.fillStyle='#cef7f1'
+       const a=Math.sin(time*.001+tile.seed)
+       if(a>0)c.fillRect(x+Math.round(a*6)-5,y+tile.seed%13-6,Math.ceil(a*4),1)
+       if(tile.seed%14===0)ducks(c,x,y,time,tile.seed)
+     }
+     if((building||this.layer==='plots')&&(g==='meadow'||g==='trees'||mode==='line'&&g==='road')){
+       diamond(c,x,y,32,'','#f8ffdb66')
+       if(!t.taken.has(i)&&building&&mode!=='park'&&[-N,1,N,-1].some(v=>{
+         const other=t.taken.get(i+v)
+         return other&&['grid','substation','line'].includes(other.kind)&&!!t.live[i+v]
+       }))diamond(c,x,y,32,'#d7f66250','#e1ff80')
+     }
+     if(tile.kind&&!s.cleared.includes(i)){
+       const sy=y+(tile.size-1)*16
+       scene.push({y:sy,render:()=>{
+        c.globalAlpha=power?.53:building&&g==='trees'?.55:1
+        drawScenery(c,tile.kind,x,sy,tile.seed,time)
+        c.globalAlpha=1
+       }})
+     }else if(!t.taken.has(i)){
+       if((g==='meadow'&&tile.y===28&&tile.x%5===1)||(g==='meadow'&&tile.x===30&&tile.y%3===0))scene.push({y,render:()=>life(c,x,y,time,t.support,tile.seed)})
+       if(g==='meadow'&&tile.y===31&&tile.x%3===0)scene.push({y,render:()=>cows(c,x,y,time,tile.seed)})
+     }
+   }
+   for(let j=0;j<20;j++){
+     const d=j%2===0?1:-1
+     const step=(j*7.9+time*(.00085+.00014*(j%3)))%(N-1)
+     const [x,y]=d===1?point(step,29.18):point(31.17,step)
+     if(inside(x,y))scene.push({y,render:()=>car(c,Math.round(x),Math.round(y),d,['#ef6c43','#33a2ba','#e3c054','#bfc4c1','#886599'][j%5],j%4===0)})
+   }
+   const flags:number[][]=[]
+   for(const b of s.buildings){
+     const [x,y]=center(b)
+     if(!inside(x,y))continue
+     const on=t.online(b),size=catalog[b.kind][2]
+     if(!on)flags.push([x,y-44])
+     scene.push({y,render:()=>{
+       if(power||b===this.focus||mode==='line'){
+         const col=mode==='remove'?'#ff785c':!on?'#fb4538':b===this.focus?'#fff5b9':'#ffce26'
+         diamond(c,x,y,32*size,col+'88',col)
+       }
+       drawFacility(c,b.kind,x,y,time,b.level,on,t.mask(b))
+       if(power&&on&&b.kind!=='park'){
+         diamond(c,x,y,32*size,'#faca2240','#fff683')
+       }
+     }})
+   }
+   scene.sort((a,b)=>a.y-b.y)
+   for(const o of scene)o.render()
+   if(mode==='hall'&&s.rank===0&&!t.taken.has(pos(21,23))){
+     const [x,y]=point(21.5,23.5)
+     diamond(c,x,y,64,'#ffffcb4d','#fffed2')
+     c.fillStyle='#fffdd9';c.fillRect(x-7,y-2,14,4);c.fillRect(x-2,y-7,4,14)
+   }
+   for(const [x,y] of flags){
+      c.fillStyle='#442737'; c.fillRect(x-7,y-7,14,15)
+      c.fillStyle='#f65438'; c.fillRect(x-6,y-6,12,13)
+      c.fillStyle='white';c.fillRect(x-1,y-4,2,6);c.fillRect(x-1,y+3,2,2)
+   }
+   for(const b of list){
+     const [x,y]=center(b),size=catalog[b.kind][2]
+     diamond(c,x,y,32*size,error?'#ec472c88':'#55f9bb70',error?'#ff4a42':'white')
+     c.globalAlpha=.68
+     drawFacility(c,b.kind,x,y,time,1,!error,t.mask(b))
+     c.globalAlpha=1
+   }
+   c.restore()
+ }
+}
