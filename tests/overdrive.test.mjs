@@ -136,7 +136,7 @@ test('a power fraction with an exact 6,500 GPU result delivers the whole job', (
   assert.equal(t.available, 39)
   // 11,250 × 39 ÷ 67.5 is exact. Rounding the fraction first can lose 10 GPUs.
   assert.equal(t.gpus, 6500)
-  assert.equal(t.rushCash, 6500 * 82)
+  assert.equal(t.rushCash, 6500 * 70)
 })
 
 test('overdrive can finish a rush job after standing orders and the lab take their shares', () => {
@@ -152,9 +152,9 @@ test('overdrive can finish a rush job after standing orders and the lab take the
   assert.equal(t.research, 250)
   assert.equal(t.rushUnits, 500)
   assert.equal(t.free, 0)
-  assert.equal(t.rushCash, 32500)
+  assert.equal(t.rushCash, 30000)
   settle(s)
-  assert.equal(s.earned, 500 * s.orders[0].rate + 32500)
+  assert.equal(s.earned, 500 * s.orders[0].rate + 30000)
   assert.equal(s.actions.labDone, 1)
   assert.ok(s.policies.includes('fans'))
   assert.equal(compute(s).load, 6.5)
@@ -168,7 +168,7 @@ test('batch and heating bonuses include extra throughput, but only spare GPUs ge
   const t = compute(s)
   assert.equal(t.spot, 250 * (31 + 12))
   assert.equal(t.heating, 1250 * 1.2)
-  assert.equal(t.rushCash, 82000)
+  assert.equal(t.rushCash, 70000)
   const approval = s.approval
   settle(s)
   assert.equal(s.earned, t.spot + t.heating + t.rushCash)

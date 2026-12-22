@@ -182,6 +182,11 @@ async function play(browser, { name, width, height, touch, cross }) {
     await click('Close')
     await checkHud('2,000', '272,000')
 
+    // Opt into uninterrupted fast-forward to test a whole year. The
+    // dispatch test covers automatic slowing when answering calls.
+    await click('Game menu')
+    await action('slowcalls')
+    await action('resume')
     await press(page.locator('[data-a="speed:3"]'))
     for (const [month, title] of [
       ['Apr 1, 1998', 'The Junction Ledger'],

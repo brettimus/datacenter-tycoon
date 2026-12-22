@@ -1,4 +1,4 @@
-import { advice } from './guide.ts'
+import { advice, plot, target } from './guide.ts'
 import { route } from './routing.ts'
 import { bid, payment } from './rush.ts'
 import { refits } from './refits.ts'
@@ -118,8 +118,8 @@ export function hud(s: State, t: Stats, g: Scene, speed: number, audio: boolean,
       <strong>${m?.title || 'County records'}</strong>
       ${m ? meter(m.value, m.max) + `<div class="count">${m.max === 1 ? m.detail : number(m.value) + ' / ' + number(m.max) + ' ' + (m.title === 'More headroom' ? 'MW' : m.title === 'Deliver the goods' ? 'orders' : s.rank === 2 ? 'MW' : 'GPUs')}${m.reward ? '<b>+' + short(m.reward) + '</b>' : ''}</div>` : ''}
     </button>
-    <div class="instruction">${guided ? 'Tap the yellow + on the map. Or choose any plot by a live line.' : job.hint}</div>
-    ${guided ? btn('recenter', 'Find the + plot', false, 'primary') : btn(job.action, job.label, false, 'primary')}
+    <div class="instruction">${guided ? 'Tap the + to build. You can also pick your own plot.' : job.hint}</div>
+    ${guided ? btn('atmarker', 'Build on + · ' + short(quote(s, t, g.world, g.marker!).cost), false, 'primary') : btn(job.action, job.label, false, 'primary')}
     </div>
   </div>
   ${issue ? `<button data-a="status" class="alert">! &nbsp;${issue} &nbsp;›</button>` : ''}
@@ -130,7 +130,7 @@ export function hud(s: State, t: Stats, g: Scene, speed: number, audio: boolean,
    ${['contracts', 'council', 'finance', 'research'].map((a, i) => `<button data-a="${a}" aria-label="${['Contracts', 'Politics', 'Finances', 'Research'][i]}">${icon(a)}<span>${['Contracts', 'Politics', 'Finances', 'Research'][i]}</span>${i === 3 && (s.actions.labDone || s.study) ? '<b class="lab">' + (s.study ? (t.research ? s.study.months + '/' + projects[s.study.index].months : '!') : '✓') + '</b>' : !i && s.offers.length ? `<b>${s.offers.length}</b>` : ''}</button>`).join('')}
  </nav>
  <div class="messages">
- ${call ? `<button class="panel call ${s.call ? 'ringing' : ''}" data-a="phone">${port(call.client)}<div><small>${s.call ? 'Rush call' : s.receipt ? 'Receipt' : t.rushCash > 0 ? 'Ready' : 'Short batch'}</small><b>${s.call ? clients[call.client].company : s.receipt ? income(s.receipt.paid) : number(t.rushUnits) + ' / ' + number(call.qty)}</b></div></button>` : ''}
+ ${call ? `<button class="panel call ${s.call ? 'ringing' : ''}" data-a="phone">${port(call.client)}<div><small>${s.call ? 'Rush call' : s.receipt ? 'Receipt' : t.rushCash > 0 ? 'Ready' : 'Short batch'}</small><b>${s.call ? clients[call.client].company : s.receipt ? income(s.receipt.paid) : number(t.rushUnits) + ' / ' + number(call.qty)}</b>${s.receipt ? '' : `<span id="remaining">${daysInMonth(s.month) + 1 - Math.floor(s.day)}d left</span>`}</div></button>` : ''}
  ${s.weather === 3 ? `<button class="alert" data-a="grid">Grid cut · −${s.quota - t.supply} MW</button>` : ''}
  ${s.overdrive ? `<button class="alert" data-a="status">Overdrive on</button>` : ''}
  </div>
@@ -151,12 +151,65 @@ export type Options = {
   music: boolean
   reduced: boolean
   slot: string
+  slowCalls: boolean
   world: Tile[]
 }
-function operations(s: State, t: Stats) {
+function poles(n: number) {
+  return n + (n === 1 ? ' pole' : ' poles')
+}
+function constraint(after: Stats) {
+  if (after.cooling < after.racks * 1000)
+    return `<p class="bad">Cooling covers ${number(after.cooling)} GPUs. Add a tower or upgrade one to use all the racks.</p>`
+  if (after.load > after.available)
+    return `<p class="bad">${after.load - after.available} MW short. ${after.load > after.transformer ? 'Upgrade a substation.' : 'Add power or ask the council for a larger allocation.'}</p>`
+  return ''
+}
+
+function rescue(s: State, t: Stats, world: Tile[]) {
+  if (!s.rush || t.rushCash > 0) return ''
+  const needed = s.rush.qty
+  const picks: { action: string; label: string; served: number; cost: number }[] = []
+  for (const k of ['hall', 'cooling', 'substation', 'solar', 'wind'] as const) {
+    const b = target(s, t, k)
+    const site = plot(s, t, world, k, innerWidth < 580)
+    const trySite = (loc: Building, upgrade: boolean) => {
+      const cost = upgrade ? upgradeCost(loc) : quote(s, t, world, loc).cost
+      if (cost > s.cash || (k === 'hall' && t.support < t.limit)) return
+      const buildings = upgrade
+        ? s.buildings.map((v) => (v === loc ? { ...v, level: v.level + 1 } : v))
+        : s.buildings.concat(loc)
+      const after = compute({ ...s, buildings })
+      if (after.rushUnits <= t.rushUnits) return
+      picks.push({
+        action: (upgrade ? 'inspect:' : 'suggest:') + k,
+        label: (upgrade ? 'Upgrade ' : 'Build ') + catalog[k][0].toLowerCase(),
+        cost,
+        served: after.rushUnits,
+      })
+    }
+    if (b) trySite(b, true)
+    if (site) trySite(site, false)
+  }
+  const drive = compute({ ...s, overdrive: !s.overdrive })
+  const info = (qty: number) => (qty >= needed ? 'Ready' : number(needed - qty) + ' still short')
+  const helpful = picks.sort((a, b) => b.served - a.served || a.cost - b.cost).slice(0, 2)
+  const lines = helpful
+    .map((p) =>
+      btn(
+        p.action,
+        `${p.label} · ${money(p.cost)}<span>${number(p.served)} / ${number(needed)} GPUs · ${info(p.served)}</span>`,
+        false,
+        'choice',
+      ),
+    )
+    .join('')
+  return `<h3>Dispatch options</h3>${t.offline ? btn('repair', 'Connect a site') : ''}${row(s.overdrive ? 'Switch off' : 'Overdrive', info(drive.rushUnits), drive.rushCash > 0 ? 'good' : 'bad')}${drive.rushCash > 0 ? btn('drive', s.overdrive ? 'Switch off overdrive' : 'Run hot · ' + money(drive.overtime) + ' · −4 approval', false, 'primary') : ''}${lines}${!lines && drive.rushCash < 0 ? btn('status', 'Check campus limits') : ''}`
+}
+
+function operations(s: State, t: Stats, dispatch = false) {
   const after = compute({ ...s, overdrive: !s.overdrive })
   const on = s.overdrive ? t : after
-  return `<article class="drive"><h2>Overdrive${s.overdrive ? ' · On' : ''}</h2><p>Run cooled racks 25% faster until month end. Each rack uses 2 extra MW. A power shortage can cancel the gain.</p>${row('Overtime • −4 approval', money(-on.overtime))}${row(s.overdrive ? 'Switching off' : 'Switching on', signed(after.gpus - t.gpus) + ' GPUs · ' + income(after.net - t.net) + ' net', financial(after.net - t.net))}${btn('drive', s.overdrive ? 'Switch off' : 'Run hot this month', !t.racks)} </article>`
+  return `<article class="drive"><h2>Overdrive${s.overdrive ? ' · On' : ''}</h2><p>Run cooled racks 25% faster until month end. Each 1,000 installed GPUs need 2 extra MW. The December vote counts boosted output.</p>${row('While boosted', on.load + ' / ' + on.available + ' MW', on.load > on.available ? 'bad' : '')}${row('Overtime • −4 approval', money(-on.overtime))}${row(s.overdrive ? 'Switching off' : 'Switching on', signed(after.gpus - t.gpus) + ' GPUs · ' + income(after.net - t.net) + ' net', financial(after.net - t.net))}${dispatch && t.rushCash < 0 && after.rushCash > 0 ? '' : btn('drive', s.overdrive ? 'Switch off' : 'Run hot this month', !t.racks)} </article>`
 }
 export function panel(id: string, s: State, t: Stats, opts: Options, selected?: Building, result = '') {
   const sc = scenarios[s.scenario]
@@ -177,7 +230,8 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
         `<div class="person site">${icon(b.kind)}<div><small>Plot ${b.x}, ${b.y}</small><h2>${catalog[b.kind][0]}</h2></div></div>
         <p>Buildings need an edge on a live line or substation. A hall can’t pass power to its neighbor.</p>
         ${row('Construction', money(cost))}
-        ${path.error ? `<p class="bad">${path.error}</p>` : row('Cheapest line • ' + path.list.length + ' poles', money(path.cost)) + row('After connection', forecast(s, t, [b, ...path.list])) + btn('build:wire', 'Build and connect • ' + money(cost + path.cost), cost + path.cost > s.cash, 'primary')}
+        ${path.error ? `<p class="bad">${path.error}</p>` : row('Cheapest line • ' + poles(path.list.length), money(path.cost)) + row('After connection', forecast(s, t, [b, ...path.list])) + btn('build:wire', 'Build and connect • ' + money(cost + path.cost), cost + path.cost > s.cash, 'primary')}
+        ${path.error ? '' : constraint(compute({ ...s, buildings: s.buildings.concat(b, path.list) }))}
         ${btn('build:alone', 'Build without power • ' + money(cost))}${btn('close', 'Pick another plot')}`,
       )
     }
@@ -205,7 +259,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
       const deadline = `${date({ ...s, day: daysInMonth(s.month) })}`
       const delivery =
         `<h3>Due ${deadline}</h3>` + row('Spare after orders and lab', number(t.free + t.rushUnits) + ' GPUs')
-      const stakes = `<p class="note">Only spare GPUs count. At month end a short batch loses its spot sales and pays the full fine. Every three double jobs you finish count as one contract.</p>`
+      const stakes = `<p class="note">Orders and the lab go first. If you miss the deadline, you lose the batch’s spot sales and pay the full fine. Three doubles earn one contract credit.</p>`
       if (s.rush) {
         const ok = t.rushCash > 0
         return section(
@@ -220,10 +274,16 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
             ) +
             row('If delivered', income(payment(s.rush, true)), 'good') +
             row('If short', money(payment(s.rush, false)), 'bad') +
-            operations(s, t) +
-            stakes +
-            btn('month', 'Run to month end', false, ok ? 'primary' : 'warn') +
-            btn('close', 'Back to campus'),
+            rescue(s, t, opts.world) +
+            btn(
+              'month',
+              ok ? 'Run to month end' : 'Close short · ' + money(t.rushCash),
+              false,
+              ok ? 'primary' : 'warn',
+            ) +
+            btn('close', 'Back to campus') +
+            operations(s, t, true) +
+            stakes,
         )
       }
       const offer = (double: boolean) => {
@@ -254,7 +314,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
         'Datacenter Tycoon',
         `<p>${sc.name} &nbsp; • &nbsp; ${date(s)} &nbsp; • &nbsp; ${money(s.cash)}</p>
      ${stack(btn('resume', 'Resume game', false, 'primary') + btn('mission', 'County charter') + btn('guide', 'Field guide') + btn('save', 'Save a snapshot') + btn('load', 'Load snapshot' + (opts.slot ? ' • ' + opts.slot : ''), !opts.slot) + btn('new', 'New game'))}
-     ${btn('awards', 'County records · ' + opts.best.ribbons.filter(Boolean).length + ' / ' + ribbons.length + ' ribbons')}<h3>Settings</h3><div class="settings">${btn('audio', 'Sound ' + (opts.audio ? 'on' : 'off'))}${btn('music', 'Music ' + (opts.music ? 'on' : 'off'))}${btn('motion', 'Motion ' + (opts.reduced ? 'reduced' : 'full'))}${btn('night', opts.night ? 'Day view' : 'Night view')}</div><p class="note">The game saves automatically in this browser. You can also keep one separate snapshot.</p>`,
+     ${btn('awards', 'County records · ' + opts.best.ribbons.filter(Boolean).length + ' / ' + ribbons.length + ' ribbons')}<h3>Settings</h3><div class="settings">${btn('audio', 'Sound ' + (opts.audio ? 'on' : 'off'))}${btn('music', 'Music ' + (opts.music ? 'on' : 'off'))}${btn('motion', 'Motion ' + (opts.reduced ? 'reduced' : 'full'))}${btn('night', opts.night ? 'Day view' : 'Night view')}</div>${btn('slowcalls', 'Slow clock for calls · ' + (opts.slowCalls ? 'On' : 'Off'))}<p class="note">Calls slow fast-forward to 1× when enabled. The game saves automatically in this browser. You can also keep one separate snapshot.</p>`,
       )
     case 'awards':
       return section(
@@ -286,7 +346,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
    <h3>Orders</h3><p>Unbooked GPUs sell automatically. Billionaires pay more, but they sometimes walk away. A default costs one invoice and ties up the racks for another month. A missing GPU costs ${money(t.fine)} each month. Orders get priority in signing order.</p>
    <h3>Rush calls</h3><p>Answer a call to bid for a one-month batch. Regular orders and research come first. Deliver three double jobs to earn one contract credit. Use Power to turn on overdrive for one month. Check the net change before you commit.</p>
    <h3>Finding your way</h3><p>Choose the county name for your charter. Select a building to upgrade it or buy a power line. Select Power or GPUs for a breakdown. The date opens your ledger. A checkmark at the lab means a project finished.</p>
-   <h3>Votes</h3><p>A park shares an edge with a hall or turbine to absorb three noise points. Other parks absorb one each. Fund the fair to win votes. Each January a public vote adjusts grid capacity. Keep 60% approval to qualify for the county charter.</p>
+   <h3>Votes</h3><p>A park beside a hall or turbine absorbs three noise points. Other parks absorb one each. Fund the fair to win votes. Each January a public vote adjusts grid capacity. Keep 60% approval to qualify for the county charter.</p>
    <h3>Controls</h3><p>Drag the map or use WASD. Scroll or pinch to zoom. Right-click or press Esc to cancel. Space pauses the clock. Keys 1–9 select building tools. Press G for the grid, N for night view, and H to return home. Undo reverses your last site change before another transaction or month end.</p>
    ${btn('mission', 'View charter', false, 'primary')}`,
       )
@@ -314,7 +374,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
    ${row('Spot market', money(t.price) + ' per GPU / month')}
    ${s.rush ? row('Reserved for rush • orders take priority', number(t.rushUnits) + ' GPUs') : ''}${s.study ? row('Lab use • orders take priority', number(t.research) + ' GPUs') : ''}${s.orders.length ? '<h3>Under contract</h3><div class="cards current">' + s.orders.map((o, i) => `<article>${row(clients[o.client].company, o.left + ' mo left')}${row(number(t.delivery[i]) + ' / ' + number(o.qty) + ' GPUs', money(o.rate) + ' each', t.delivery[i] < o.qty ? 'bad' : 'good')}${row(o.good + ' full deliveries', risk(s, o.risk) + '% monthly default risk')}</article>`).join('') + '</div>' : ''}
    <h3>Offers • refresh in ${3 - (s.month % 3)} mo</h3>
-   <p class="note">When a client defaults, you lose one invoice and those GPUs sit idle for a month. You pay ${money(t.fine)} per missing GPU. Serve at least four full months, including the last, for completion credit.</p>
+   <p class="note fineprint">When a client defaults, you lose one invoice and those GPUs sit idle for a month. You pay ${money(t.fine)} per missing GPU. Serve at least four full months, including the last, for completion credit.</p>
    ${t.units('office') ? `<p class="desk">${s.actions.counter === 1 + Math.floor(s.month / 3) ? 'Sales desk • Back next quarter.' : 'Sales desk • Negotiate one smaller order this quarter. Take up to half for four months at $10 less per GPU. Same risk. You need 250 spare GPUs.'}</p>` : ''}
    <div class="cards">${
      s.offers.length
@@ -353,8 +413,8 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
       const current = s.study && projects[s.study.index]
       return section(
         'Research lab',
-        `${row('GPUs after orders', number(t.free + t.research))}${row('Cash available', money(s.cash))}
-     <p class="note">Pick one project at a time. Orders come first. If the lab falls short of GPUs, progress stops until the racks are free again.</p>
+        `${row('GPUs after orders', number(t.free + t.research + t.rushUnits))}${row('Cash available', money(s.cash))}
+     <p class="note">Pick one project at a time. Orders come first, then the lab, then rush jobs. Research waits if there aren’t enough GPUs.</p>
      ${
        current && s.study
          ? `<article><small>${t.research ? 'In progress' : 'Waiting for capacity'}</small><h2>${current.name}</h2>
@@ -367,7 +427,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
          if (s.study?.index === i) return ''
          const block = blockResearch(s, i)
          return `<article><h2>${p.name}</h2><p>${p.effect}</p>
-         ${block === 'Complete' ? '<b class="good">✓ In service</b>' : row(number(p.units) + ' GPUs for ' + p.months + ' mo', money(p.fee)) + btn('study:' + i, block || (t.free < p.units ? 'Fund and wait for capacity' : 'Begin research'), !!block, 'primary')}</article>`
+         ${block === 'Complete' ? '<b class="good">✓ In service</b>' : row(number(p.units) + ' GPUs for ' + p.months + ' mo', money(p.fee)) + btn('study:' + i, block || (t.free + t.rushUnits < p.units ? 'Fund and wait for capacity' : t.rushCash > 0 && t.free < p.units ? 'Start and miss rush deadline' : 'Begin research'), !!block, 'primary')}</article>`
        })
        .join('')}`,
       )
@@ -393,7 +453,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
         'Campus operations',
         `${t.offline ? btn('repair', 'Connect a site', false, 'primary') : t.load > t.transformer ? btn('inspect:substation', 'Inspect substation', false, 'primary') : t.cooling < t.racks * 1000 ? btn('inspect:cooling', 'Inspect cooling tower', false, 'primary') : t.load > t.available ? btn('suggest:wind', 'Place a wind farm', false, 'primary') : ''}<h3>Power • ${weather[s.weather]}</h3>
     ${row('Grid allocation', s.quota + ' MW')}${row('Available from utility', t.supply + ' MW')}${row('Local generation', t.renewable + ' MW')}${row('Battery reserve', t.units('battery') * 4 + ' MW')}
-    ${row('Substation limit', t.transformer + ' MW')}${row('Load / available', t.load + ' / ' + t.available + ' MW', 'total ' + (t.load > t.available ? 'bad' : 'good'))}${t.available === t.transformer ? '<p class="note">The substation limit sets your capacity. Upgrade a substation to use more power.</p>' : ''}
+    ${row('Substation limit', t.transformer + ' MW')}${row('Load / available', t.load + ' / ' + t.available + ' MW', 'total ' + (t.load > t.available ? 'bad' : 'good'))}${!t.offline && t.available === t.transformer ? '<p class="note">The substation limit sets your capacity. Upgrade a substation to use more power.</p>' : ''}
     <h3>Hardware</h3>${row('Installed GPUs', number(s.buildings.filter((b) => b.kind === 'hall').reduce((n, b) => n + (b.level + Number(b.refit === 'dense')) * 1000, 0)))}
     ${row('Cooling capacity', number(t.cooling) + ' GPUs')}${row('GPUs online', number(t.gpus))}${t.idle ? row('Client equipment removal', number(t.idle) + ' GPUs', 'bad') : ''}${row('In research', number(t.research))}${row('Disconnected sites', String(t.offline))}
     <p>${t.offline ? 'Run lines from the grid to the red markers. ' : ''}${t.load > t.transformer ? 'Upgrade a substation. ' : t.load > t.available ? 'Build generators or ask the council for more power. ' : ''}${t.cooling < t.racks * 1000 ? 'Add a cooling tower. ' : ''}${t.committed > t.gpus - t.idle ? 'Upgrade a hall to fill your orders. ' : ''}${t.support < t.limit ? 'Fund the county fair to restore permits. ' : ''}</p>
@@ -420,10 +480,10 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
       return section(
         cat[0],
         `<div class="person site">${icon(k)}<div><small>Plot ${b.x}, ${b.y}</small><h2>${k === 'park' ? 'Open' : t.online(b) ? 'Connected' : 'Disconnected'} · Level ${b.level}</h2></div></div>
-    ${path?.error ? `<p class="bad">${path.error}</p>` : path?.list.length ? row('New line • ' + path.list.length + ' poles', forecast(s, t, path.list)) + btn('connect', 'Connect to grid • ' + money(path.cost), path.cost > s.cash, 'primary') : ''}
+    ${path?.error ? `<p class="bad">${path.error}</p>` : path?.list.length ? row('New line • ' + poles(path.list.length), forecast(s, t, path.list)) + btn('connect', 'Connect to grid • ' + money(path.cost), path.cost > s.cash, 'primary') : ''}
     <p>${k === 'hall' ? 'Houses ' + number(1000 * (b.level + Number(b.refit === 'dense'))) + ' GPUs. ' + (b.level < 3 ? 'At level 3 you can fit special equipment.' : '') : k === 'cooling' ? 'Cools ' + number(t.cooling / Math.max(1, t.units('cooling')) || (s.scenario === 1 ? 1000 : 2000) + (s.policies.includes('liquid') ? 1000 : 0)) + ' GPUs per level campus-wide.' : k === 'substation' ? 'Handles ' + (s.policies.includes('island') ? 25 : 20) + ' MW per level. Connect to the regional grid.' : k === 'solar' ? 'Supplies up to ' + (s.policies.includes('tracking') ? 8 : 6) + ' MW per level in sunny months.' : cat[5]}</p>${row('Monthly upkeep', money(cat[4] * b.level))}${row('Power draw', cat[3] * b.level + (b.refit === 'dense' ? 6 : b.refit === 'efficient' ? -5 : 0) + (k === 'hall' && s.overdrive ? 2 * (b.level + Number(b.refit === 'dense')) : 0) - (k === 'cooling' && s.policies.includes('fans') ? 0.5 * b.level : 0) - (k === 'hall' && s.policies.includes('efficient') ? b.level : 0) + ' MW')}
     ${k === 'park' ? row('Noise reduction', String(parkBuffer(t.taken, b.x, b.y))) : ''}
-    ${canUpgrade(b) ? '<h3>Upgrade forecast</h3>' + row('GPU capacity', signed(after.gpus - t.gpus) + ' GPUs') + row('Monthly profit change', income(change), financial(change)) + row('Load after upgrade', after.load + ' / ' + after.available + ' MW', after.load > after.available ? 'bad' : '') + btn('upgrade', needsPermit ? 'Permit denied' : 'Upgrade to level ' + (b.level + 1) + ' • ' + money(upgradeCost(b)), needsPermit || s.cash < upgradeCost(b), 'primary') : ''}
+    ${canUpgrade(b) ? '<h3>Upgrade forecast</h3>' + (k === 'cooling' ? row('Cooling capacity', signed(after.cooling - t.cooling) + ' GPUs', 'good') : k === 'substation' ? row('Distribution limit', signed(after.transformer - t.transformer) + ' MW', 'good') : k === 'wind' || k === 'solar' ? row('Local generation', signed(after.renewable - t.renewable) + ' MW', 'good') : '') + row('Online now → after', number(t.gpus) + ' → ' + number(after.gpus)) + row('Monthly profit change', income(change), financial(change)) + row('Load after upgrade', after.load + ' / ' + after.available + ' MW', after.load > after.available ? 'bad' : '') + constraint(after) + btn('upgrade', needsPermit ? 'Permit denied' : 'Upgrade to level ' + (b.level + 1) + ' • ' + money(upgradeCost(b)), needsPermit || s.cash < upgradeCost(b), 'primary') : ''}
     ${
       k === 'hall' && b.level === 3
         ? '<h3>Special equipment</h3><p class="note">Pick one kit per hall. Replacing a kit costs full price.</p>' +

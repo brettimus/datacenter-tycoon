@@ -10,12 +10,12 @@ export type Receipt = Rush & { paid: number; credit: boolean }
 // economic random stream. A player can ignore the phone for the whole campaign.
 export function ring(s: State, t: Stats) {
   if (s.rush || s.call || s.actions.phoned === s.month + 1 || s.event !== -1) return false
-  if (s.month === 0 ? s.day < 12 : s.month % 3 !== 1 || s.day < 5) return false
+  if ((s.month && s.month % 3 !== 1) || s.day < 12) return false
   s.actions.phoned = s.month + 1
   const i = s.month === 0 ? 0 : 1 + Math.floor(s.month / 3)
   const client = (3 + 5 * i) % deals.length
   // Ask for some of the spot pool. A fully booked campus has to add a floor.
-  const share = 0.44 + random(s.seed + 730) * 0.38
+  const share = i === 0 ? 0.625 : 0.48 + random(s.seed + 730) * 0.24
   // Callers remember last month's output. Briefly cutting the live
   // feeder cannot make installed capacity disappear from the quote.
   const installed = t.offline
@@ -26,7 +26,7 @@ export function ring(s: State, t: Stats) {
     t.free,
     Math.max(installed, s.history.at(-1)?.gpus || 0) - t.committed - t.idle - t.research,
   )
-  const qty = i === 0 ? 500 : Math.max(500, Math.round((base * share) / 250) * 250)
+  const qty = Math.max(500, Math.round((base * share) / 125) * 125)
   s.call = { client, qty }
   delete s.receipt
   return true
@@ -44,7 +44,7 @@ export function takeRush(s: State, double: boolean) {
 }
 
 export const payment = (job: Rush, ok: boolean) =>
-  job.qty * (ok ? (job.double ? 82 : 65) : job.double ? -28 : -20)
+  job.qty * (ok ? (job.double ? 70 : 60) : job.double ? -28 : -20)
 
 export function closeRush(s: State, paid: number) {
   delete s.call

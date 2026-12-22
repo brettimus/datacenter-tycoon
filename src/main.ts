@@ -1,3 +1,4 @@
+import { clients } from './press.ts'
 import { advice, plot, learn, target } from './guide.ts'
 import { ring, takeRush } from './rush.ts'
 import { refit } from './refits.ts'
@@ -66,6 +67,7 @@ const saved = read(snapshot)
 const options: Options = {
   best,
   world: scene.world,
+  slowCalls: true,
   night: false,
   audio: false,
   music: false,
@@ -75,6 +77,11 @@ const options: Options = {
 let state = read(auto) || start(),
   stats = compute(state)
 let runToMonth = false
+let callSpeed = 0
+function resumeAfterCall() {
+  if (callSpeed) speed = callSpeed
+  callSpeed = 0
+}
 let speed = 1,
   lastSpeed = 1,
   screen = '',
@@ -129,7 +136,9 @@ function update() {
         ? undefined
         : scene.tool
   scene.marker =
-    k && (k === suggested || k === 'hall' || k === 'solar') ? plot(state, stats, scene.world, k) : undefined
+    k && (k === suggested || k === 'hall' || k === 'solar' || (state.rush && stats.rushCash < 0))
+      ? plot(state, stats, scene.world, k, innerWidth < 580)
+      : undefined
   game.classList.toggle('placing', scene.tool !== 'select')
   hideTip()
   scrollTool = game.querySelector('.tools')?.scrollLeft || 0
@@ -141,10 +150,20 @@ function update() {
 function refresh(previous?: State) {
   undo = previous
   stats = compute(state)
+  const cash = state.cash
   const current = check(state, stats)
   const extra = learn(state, stats)
   const goal = extra || current
-  if (goal) notice(goal.title + '  +' + money(goal.reward), 'success')
+  if (goal)
+    notice(
+      (state.cash - cash > goal.reward ? 'Milestones' : goal.title) + '  +' + money(state.cash - cash),
+      'success',
+    )
+  if (state.rush && stats.rushCash > 0) resumeAfterCall()
+  else if (state.rush && options.slowCalls && speed > 1 && !runToMonth) {
+    callSpeed = speed
+    speed = 1
+  }
   update()
   store()
 }
@@ -191,6 +210,7 @@ function choose(k: Tool) {
 }
 function setSpeed(n: number) {
   runToMonth = false
+  callSpeed = 0
   if (n) lastSpeed = n
   speed = n
   update()
@@ -202,6 +222,7 @@ function changeState(v: State) {
   state = v
   selected = undefined
   runToMonth = false
+  callSpeed = 0
   speed = lastSpeed = 1
   scene.reset(v)
   scene.layer = 'normal'
@@ -265,6 +286,7 @@ function act(cmd: string) {
     case 'undo':
       if (undo) {
         scene.effects.reset()
+        document.querySelectorAll('.float').forEach((el) => el.remove())
         undo.day = state.day
         state = undo
         selected = undefined
@@ -272,6 +294,12 @@ function act(cmd: string) {
         refresh()
         notice('Last site change undone.')
       }
+      break
+    case 'slowcalls':
+      options.slowCalls = !options.slowCalls
+      if (!options.slowCalls) resumeAfterCall()
+      update()
+      show('menu')
       break
     case 'music':
       options.music = !options.music
@@ -337,16 +365,17 @@ function act(cmd: string) {
     case 'take':
       if (takeRush(state, v === 'double')) {
         refresh()
-        close()
-        notice(
-          stats.rushCash > 0
-            ? 'Batch booked. Keep the spare GPUs free until month end.'
-            : 'Short batch. Open the call for overdrive or add capacity.',
-          stats.rushCash > 0 ? 'cash' : 'alert',
-        )
+        if (stats.rushCash < 0) {
+          show('phone')
+          dialog.querySelector('.page')!.scrollTop = 0
+        } else {
+          close()
+          notice('Batch booked. Keep the spare GPUs free until month end.', 'cash')
+        }
       }
       break
     case 'hang':
+      resumeAfterCall()
       delete state.call
       delete state.receipt
       if (undo) {
@@ -359,6 +388,7 @@ function act(cmd: string) {
       break
     case 'month':
       if (dialog.open) close()
+      callSpeed = 0
       runToMonth = true
       speed = 3
       update()
@@ -382,15 +412,20 @@ function act(cmd: string) {
       construct([...(add ? [selected] : []), ...(wire ? path.list : [])])
       break
     }
-    case 'recenter':
-      if (scene.marker) scene.jump(scene.marker)
-      dirty = true
+    case 'atmarker':
+      if (scene.marker && scene.tool === scene.marker.kind) {
+        scene.frameSite(scene.marker)
+        construct([scene.marker])
+      }
       break
     case 'suggest': {
       const k = (v || 'hall') as Kind
       scene.home()
       choose(k)
-      if (scene.marker) scene.frameSite(scene.marker)
+      if (scene.marker) {
+        if (innerWidth < 580 && k !== 'hall') scene.jump(scene.marker)
+        else scene.frameSite(scene.marker)
+      }
       break
     }
 
@@ -653,6 +688,7 @@ canvas.addEventListener('pointerup', (e) => {
   hideTip()
   if (scene.tool === 'select' && scene.marker && scene.onMarker(e.clientX, e.clientY)) {
     choose(scene.marker.kind)
+    notice('Tap + again to build.', 'click', 1700)
     return
   }
   if (scene.tool === 'select' || scene.tool === 'remove') {
@@ -680,6 +716,7 @@ canvas.addEventListener('pointerup', (e) => {
 })
 function floatAmount(b: Building, delta: number) {
   if (!delta || scene.still) return
+  document.querySelectorAll('.float').forEach((el) => el.remove())
   const [x, y] = center(b)
   const cash = document.createElement('span')
   cash.className = 'float'
@@ -786,7 +823,10 @@ function frame(now: number) {
         const won = state.won
         const urgent = !!stats.fines || stats.offline || stats.load > stats.available
         const job = state.rush
+        const missed = state.call
+        resumeAfterCall()
         const notes = settle(state)
+        if (missed) notes.push(clients[missed.client].company + ' called another operator.')
         if (runToMonth) {
           runToMonth = false
           speed = 0
@@ -830,10 +870,16 @@ function frame(now: number) {
             undo.call = state.call
             delete undo.receipt
           }
+          if (options.slowCalls && speed > 1 && !runToMonth) {
+            callSpeed = speed
+            speed = 1
+          }
           sfx('ring')
           update()
           store()
         }
+        const daysLeft = document.getElementById('remaining')
+        if (daysLeft) daysLeft.textContent = days + 1 - Math.floor(state.day) + 'd left'
         document.getElementById('date')!.textContent = date(state)
       }
     }

@@ -45,7 +45,7 @@ test('the phone waits, rings once and expires without changing the books or even
   assert.equal(ring(s, t), false)
   s.day = 12
   assert.ok(ring(s, t))
-  assert.deepEqual(s.call, { client: 3, qty: 500 })
+  assert.deepEqual(s.call, { client: 3, qty: 625 })
   delete s.call
   assert.equal(ring(s, t), false)
   settle(s)
@@ -55,7 +55,7 @@ test('the phone waits, rings once and expires without changing the books or even
   assert.equal(s.weather, other.weather)
   s.day = 4
   assert.equal(ring(s, compute(s)), false)
-  s.day = 5
+  s.day = 12
   assert.ok(ring(s, compute(s)))
   settle(s)
   assert.equal(s.call, undefined)
@@ -65,9 +65,11 @@ test('after accepting a rush job the player can still lose it to new regular ord
   const s = start(0, 123)
   s.day = 12
   ring(s, compute(s))
+  s.overdrive = true
   assert.ok(takeRush(s, true))
   assert.equal(takeRush(s, false), false)
-  assert.equal(compute(s).rushCash, 82000)
+  assert.equal(compute(s).rushCash, 87500)
+  s.overdrive = false
   sign(s, s.offers[0].id)
   s.study = { index: 0, months: 0 }
   const t = compute(s)
@@ -75,12 +77,12 @@ test('after accepting a rush job the player can still lose it to new regular ord
   assert.equal(t.research, 250)
   assert.equal(t.rushUnits, 250)
   assert.equal(t.spot, 0)
-  assert.equal(t.rushCash, -28000)
+  assert.equal(t.rushCash, -35000)
   const save = JSON.parse(JSON.stringify(s))
   settle(save)
   assert.equal(save.actions.rushLosses, 1)
-  assert.equal(save.fees, 28000)
-  assert.equal(save.receipt.paid, -28000)
+  assert.equal(save.fees, 35000)
+  assert.equal(save.receipt.paid, -35000)
   assert.equal(save.cash, s.cash + t.net)
   assert.equal(save.earned, t.sales)
   assert.equal(save.rush, undefined)
@@ -99,7 +101,7 @@ test('a feeder cut cannot reduce an offer on an otherwise unchanged site', () =>
   const s = start(0, 21)
   add(s, 'hall', 21, 23)
   settle(s)
-  s.day = 5
+  s.day = 12
   const a = structuredClone(s)
   remove(a, a.buildings[1])
   assert.equal(compute(a).gpus, 0)

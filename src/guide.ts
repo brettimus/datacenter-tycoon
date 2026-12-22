@@ -2,7 +2,6 @@ import {
   canUpgrade,
   catalog,
   money,
-  compute,
   objectives,
   quote,
   record,
@@ -10,11 +9,12 @@ import {
   upgradeCost,
   type State,
   type Stats,
-  type Building,
+  parkBuffer,
+  each,
   type Kind,
 } from './sim.ts'
 import { projects } from './research.ts'
-import type { Tile } from './world.ts'
+import { N, type Tile } from './world.ts'
 
 // These are optional milestones inside the long first delivery objective.
 // Keep the charter rank stable for existing saves and for players who skip them.
@@ -50,7 +50,9 @@ export function learn(s: State, t: Stats) {
 }
 
 export function target(s: State, t: Stats, k: Kind) {
-  return s.buildings.find((b) => b.kind === k && t.online(b) && canUpgrade(b))
+  return s.buildings
+    .filter((b) => b.kind === k && t.online(b) && canUpgrade(b))
+    .sort((a, b) => a.level - b.level)[0]
 }
 export function advice(s: State, t: Stats) {
   const stage = s.rank === 3 ? s.actions.lesson || 0 : -1
@@ -64,7 +66,14 @@ export function advice(s: State, t: Stats) {
     lesson: !!lesson,
   })
   const sc = scenarios[s.scenario]
-  const funds = () => next('finance', 'Visit the bank', 'Wait for the next paycheck or take out a loan.')
+  const funds = () =>
+    s.rank >= 3 && t.net > 0
+      ? next(
+          'month',
+          'Run to month end',
+          'Save up for construction. Expected profit is ' + money(t.net) + '.',
+        )
+      : next('finance', 'Visit the bank', 'Wait for the next payment or take out a loan.')
   const build = (kind: Kind, hint: string) => {
     if (s.cash < catalog[kind][1]) return funds()
     return next('suggest:' + kind, 'Build ' + catalog[kind][0].toLowerCase(), hint)
@@ -77,7 +86,22 @@ export function advice(s: State, t: Stats) {
   }
   const chill = () =>
     raise('cooling', 'Select a cooling tower to expand it. One tower serves the whole site.')
-  const more = () => raise('hall', 'Select a hall to add a floor. Level 3 unlocks special equipment.')
+  const more = () => {
+    const cooling = t.cooling < (t.racks + 1) * 1000
+    const load =
+      t.load +
+      (s.policies.includes('efficient') ? 5 : 6) +
+      (s.overdrive ? 2 : 0) +
+      (cooling ? (s.policies.includes('fans') ? 0.5 : 1) : 0)
+    if (load > t.transformer) return raise('substation', 'Raise the power limit before you add a floor.')
+    if (load > t.available)
+      return raise(
+        'solar',
+        'The next floor needs ' + (load - t.available) + ' more MW. Expand local power first.',
+      )
+    if (cooling) return chill()
+    return raise('hall', 'Select a hall to add a floor. Level 3 unlocks special equipment.')
+  }
   if (!goal) return next('awards', 'View records', 'See your county records and blue ribbons.')
   if (t.offline) return next('repair', 'Connect a site', 'A red marker means a site needs a power line.')
   if (t.load > t.transformer && t.available === t.transformer)
@@ -103,7 +127,7 @@ export function advice(s: State, t: Stats) {
       'You have room for another order. Check the price and the risk.',
     )
   if (t.noise > 0 || (sc.target && t.support < 60))
-    return build('park', 'Parks cut noise and win votes. Aim for 60% approval.')
+    return build('park', 'Put a park by a hall or turbine for triple the noise reduction.')
   if (t.gpus < sc.target) return more()
   if (s.rank === 3 && s.offers.length && !s.orders.length)
     return next('contracts', 'Review offers', 'Sign a contract to put your site to work.')
@@ -121,18 +145,33 @@ export function advice(s: State, t: Stats) {
 
 // Find a legal powered plot near the original exchange, including when a
 // returning player has already occupied the opening plot.
-export function plot(s: State, t: Stats, world: Tile[], kind: Kind) {
-  const [x, y] = kind === 'solar' ? [25, 20] : [21, 23]
+export function plot(s: State, t: Stats, world: Tile[], kind: Kind, compact = false) {
+  const [x, y] = kind === 'solar' ? [compact ? 22 : 25, 20] : [21, 23]
+  let fallback
   for (let r = 0; r <= 7; r++) {
     for (let dx = -r; dx <= r; dx++)
       for (let dy = -r; dy <= r; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue
         const b = { x: x + dx, y: y + dy, kind, level: 1 }
         if (quote(s, t, world, b).error) continue
-        if (kind === 'park' || computeLive(s, b)) return b
+        if (kind === 'park') {
+          if (parkBuffer(t.taken, b.x, b.y) === 3) return b
+          fallback ??= b
+          continue
+        }
+        let live = false
+        each(b, (i) => {
+          if (
+            [-1, 1, -N, N].some((d) => {
+              const j = i + d,
+                k = t.taken.get(j)?.kind
+              return t.live[j] && (k === 'grid' || k === 'substation' || k === 'line')
+            })
+          )
+            live = true
+        })
+        if (live) return b
       }
   }
-}
-function computeLive(s: State, b: Building) {
-  return compute({ ...s, buildings: [...s.buildings, b] }).online(b)
+  return fallback
 }

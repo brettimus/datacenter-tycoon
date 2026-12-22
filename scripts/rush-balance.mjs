@@ -52,7 +52,7 @@ function play(county, seed, strategy) {
   const state = runCampaign(county, seed, false, (s) => {
     checkReceipt(s)
     assert.ok(!s.call && !s.rush && !s.overdrive, id)
-    s.day = s.month === 0 ? 12 : 5
+    s.day = 12
     // Exploit probe. Briefly cut the feeder before a scheduled call to reduce
     // the requested batch. Repair it immediately and include the rebuilding cost.
     const wire =

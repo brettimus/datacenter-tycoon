@@ -100,7 +100,7 @@ async function dispatch(browser, { name, width, height, touch, site }) {
     assert.ok(promised, 'Double job needs a stated payout')
     await capture('offer')
     await act('take:double')
-    await hud('phone')
+    await capture('short')
     assert.match(await dialog.innerText(), /750\s*\/\s*1,000/)
     await act('drive')
     assert.match(await dialog.innerText(), /1,000\s*\/\s*1,000/)
@@ -119,11 +119,15 @@ async function dispatch(browser, { name, width, height, touch, site }) {
 
     // The following offer should expire without a payment, penalty or second stamp.
     await hud('speed:3')
-    await page.clock.runFor(600)
+    await page.clock.runFor(1400)
     await hud('phone')
     await control('take:double', dialog).waitFor()
     await close()
-    await page.clock.runFor(2600)
+    await page.clock.runFor(3000)
+    // An unanswered call slows time. The player can still override the clock.
+    assert.equal(await phone.count(), 1)
+    await hud('speed:3')
+    await page.clock.runFor(2250)
     await hud('speed:0')
     await date(/^Mar /)
     assert.equal(await phone.count(), 0)
