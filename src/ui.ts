@@ -18,6 +18,8 @@ import {
   weather,
   daysInMonth,
   quote,
+  counter,
+  parkBuffer,
   type State,
   type Stats,
   type Building,
@@ -44,6 +46,8 @@ const signed = (n: number) => (n > 0 ? '+' : '') + number(n)
 const income = (n: number) => (n > 0 ? '+' : '') + money(n)
 export function forecast(s: State, t: Stats, sites: Building[]) {
   const after = compute({ ...s, buildings: s.buildings.concat(sites) })
+  const b = sites[0]
+  if (b?.kind === 'park') return '+4 approval · −' + parkBuffer(t.taken, b.x, b.y) + ' noise'
   if (after.offline > t.offline) return 'Needs power'
   const delta = after.gpus - t.gpus
   return (delta ? signed(delta) + ' GPUs · ' : '') + income(after.net - t.net) + '/mo'
@@ -79,8 +83,8 @@ function specs(k: Kind, s: State) {
     wind: '3–9 MW · −3 approval',
     solar: s.policies.includes('tracking') ? '4–8 MW' : '2–6 MW',
     battery: '4 MW peak reserve',
-    park: '+4 approval · offsets two hall levels of noise',
-    office: '+10% spot price · 1 MW',
+    park: '+4 approval · −3 noise beside a hall or turbine, −1 elsewhere',
+    office: '+10% spot price · counteroffers · 1 MW',
   }
   return benefits[k] + ' · ' + short(catalog[k][4]) + '/mo'
 }
@@ -282,7 +286,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
    <h3>Orders</h3><p>Unbooked GPUs sell automatically. Billionaires pay more, but they sometimes walk away. A default costs one invoice and ties up the racks for another month. A missing GPU costs ${money(t.fine)} each month. Orders get priority in signing order.</p>
    <h3>Rush calls</h3><p>Answer a call to bid for a one-month batch. Regular orders and research come first. Deliver three double jobs to earn one contract credit. Use Power to turn on overdrive for one month. Check the net change before you commit.</p>
    <h3>Finding your way</h3><p>Choose the county name for your charter. Select a building to upgrade it or buy a power line. Select Power or GPUs for a breakdown. The date opens your ledger. A checkmark at the lab means a project finished.</p>
-   <h3>Votes</h3><p>Build parks and fund the fair to offset noise. Each January a public vote adjusts grid capacity. Keep 60% approval to qualify for the county charter.</p>
+   <h3>Votes</h3><p>A park shares an edge with a hall or turbine to absorb three noise points. Other parks absorb one each. Fund the fair to win votes. Each January a public vote adjusts grid capacity. Keep 60% approval to qualify for the county charter.</p>
    <h3>Controls</h3><p>Drag the map or use WASD. Scroll or pinch to zoom. Right-click or press Esc to cancel. Space pauses the clock. Keys 1–9 select building tools. Press G for the grid, N for night view, and H to return home. Undo reverses your last site change before another transaction or month end.</p>
    ${btn('mission', 'View charter', false, 'primary')}`,
       )
@@ -311,6 +315,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
    ${s.rush ? row('Reserved for rush • orders take priority', number(t.rushUnits) + ' GPUs') : ''}${s.study ? row('Lab use • orders take priority', number(t.research) + ' GPUs') : ''}${s.orders.length ? '<h3>Under contract</h3><div class="cards current">' + s.orders.map((o, i) => `<article>${row(clients[o.client].company, o.left + ' mo left')}${row(number(t.delivery[i]) + ' / ' + number(o.qty) + ' GPUs', money(o.rate) + ' each', t.delivery[i] < o.qty ? 'bad' : 'good')}${row(o.good + ' full deliveries', risk(s, o.risk) + '% monthly default risk')}</article>`).join('') + '</div>' : ''}
    <h3>Offers • refresh in ${3 - (s.month % 3)} mo</h3>
    <p class="note">When a client defaults, you lose one invoice and those GPUs sit idle for a month. You pay ${money(t.fine)} per missing GPU. Serve at least four full months, including the last, for completion credit.</p>
+   ${t.units('office') ? `<p class="desk">${s.actions.counter === 1 + Math.floor(s.month / 3) ? 'Sales desk • Back next quarter.' : 'Sales desk • Negotiate one smaller order this quarter. Take up to half for four months at $10 less per GPU. Same risk. You need 250 spare GPUs.'}</p>` : ''}
    <div class="cards">${
      s.offers.length
        ? s.offers
@@ -319,14 +324,15 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
                shortfall = o.qty - t.free - t.research - t.rushUnits
              const forecast = compute({ ...s, orders: s.orders.concat(o) })
              const change = forecast.net - t.net
+             const alt = counter(s, t, o)
              return `<article><div class="person">${port(o.client)}<div><small>${v.company}</small><h2>${v.name}</h2></div></div>
      <p>“${v.pitch}”</p>${row(number(o.qty) + ' GPUs × ' + money(o.rate), money(o.rate * o.qty) + ' / mo')}
      ${row(o.left + ' months', risk(s, o.risk) + '% monthly default risk')}
-     ${row('Profit change', income(change) + ' / mo', financial(change))}${forecast.rushCash < t.rushCash ? '<p class="bad">This order will cost you the rush job.</p>' : t.research && !forecast.research ? '<p class="bad">Your lab will have to wait.</p>' : ''}${btn('sign:' + o.id, shortfall > 0 ? 'Overbook by ' + number(shortfall) + ' GPUs • ' + money(shortfall * t.fine) + ' / mo penalty' : 'Sign contract', false, shortfall > 0 ? 'warn' : 'primary')}</article>`
+     ${row('Profit change', income(change) + ' / mo', financial(change))}${forecast.rushCash < t.rushCash ? '<p class="bad">This order will cost you the rush job.</p>' : t.research && !forecast.research ? '<p class="bad">Your lab will have to wait.</p>' : ''}${btn('sign:' + o.id, shortfall > 0 ? 'Overbook by ' + number(shortfall) + ' GPUs • ' + money(shortfall * t.fine) + ' / mo penalty' : 'Sign contract', false, shortfall > 0 ? 'warn' : 'primary')}${alt ? btn('counter:' + o.id, 'Sign for ' + number(alt.qty) + ' × ' + money(alt.rate) + ' · 4 mo') : ''}</article>`
            })
            .join('')
        : '<p>All offers signed. New offers arrive each quarter.</p>'
-   }</div>`,
+   }</div>${!t.units('office') ? '<p class="note">An office lets you negotiate one smaller, four-month order each quarter.</p>' : ''}`,
       )
     case 'council':
       return section(
@@ -334,7 +340,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
         `<div class="person">${port(8)}<div><small>County council</small><h2>Mayor Dot Vanderhoof</h2></div></div>
     ${row('Public approval', t.support + '%')}${row('Grid allocation', s.quota + ' MW')}${row('Cash available', money(s.cash))}
     ${row('Permit threshold', t.limit + '%', t.support >= t.limit ? 'good' : 'bad')}
-    ${row('Substation limit', t.transformer + ' MW')}${row('Noise penalty', Math.min(4, Math.ceil(t.noise / 3)) + ' points / mo')}
+    ${row('Substation limit', t.transformer + ' MW')}${row('Park noise reduction', String(t.buffer))}${row('Noise penalty', Math.min(4, Math.ceil(t.noise / 3)) + ' points / mo')}
     <p>Each January, voters grant 4 MW if approval reaches 55%. Otherwise they take 4 MW back.</p>
     ${policies
       .map((p, i) => {
@@ -416,6 +422,7 @@ export function panel(id: string, s: State, t: Stats, opts: Options, selected?: 
         `<div class="person site">${icon(k)}<div><small>Plot ${b.x}, ${b.y}</small><h2>${k === 'park' ? 'Open' : t.online(b) ? 'Connected' : 'Disconnected'} · Level ${b.level}</h2></div></div>
     ${path?.error ? `<p class="bad">${path.error}</p>` : path?.list.length ? row('New line • ' + path.list.length + ' poles', forecast(s, t, path.list)) + btn('connect', 'Connect to grid • ' + money(path.cost), path.cost > s.cash, 'primary') : ''}
     <p>${k === 'hall' ? 'Houses ' + number(1000 * (b.level + Number(b.refit === 'dense'))) + ' GPUs. ' + (b.level < 3 ? 'At level 3 you can fit special equipment.' : '') : k === 'cooling' ? 'Cools ' + number(t.cooling / Math.max(1, t.units('cooling')) || (s.scenario === 1 ? 1000 : 2000) + (s.policies.includes('liquid') ? 1000 : 0)) + ' GPUs per level campus-wide.' : k === 'substation' ? 'Handles ' + (s.policies.includes('island') ? 25 : 20) + ' MW per level. Connect to the regional grid.' : k === 'solar' ? 'Supplies up to ' + (s.policies.includes('tracking') ? 8 : 6) + ' MW per level in sunny months.' : cat[5]}</p>${row('Monthly upkeep', money(cat[4] * b.level))}${row('Power draw', cat[3] * b.level + (b.refit === 'dense' ? 6 : b.refit === 'efficient' ? -5 : 0) + (k === 'hall' && s.overdrive ? 2 * (b.level + Number(b.refit === 'dense')) : 0) - (k === 'cooling' && s.policies.includes('fans') ? 0.5 * b.level : 0) - (k === 'hall' && s.policies.includes('efficient') ? b.level : 0) + ' MW')}
+    ${k === 'park' ? row('Noise reduction', String(parkBuffer(t.taken, b.x, b.y))) : ''}
     ${canUpgrade(b) ? '<h3>Upgrade forecast</h3>' + row('GPU capacity', signed(after.gpus - t.gpus) + ' GPUs') + row('Monthly profit change', income(change), financial(change)) + row('Load after upgrade', after.load + ' / ' + after.available + ' MW', after.load > after.available ? 'bad' : '') + btn('upgrade', needsPermit ? 'Permit denied' : 'Upgrade to level ' + (b.level + 1) + ' • ' + money(upgradeCost(b)), needsPermit || s.cash < upgradeCost(b), 'primary') : ''}
     ${
       k === 'hall' && b.level === 3

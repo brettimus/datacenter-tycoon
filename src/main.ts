@@ -397,8 +397,9 @@ function act(cmd: string) {
     case 'tool':
       choose(v as Tool)
       break
+    case 'counter':
     case 'sign':
-      if (sign(state, n)) {
+      if (sign(state, n, a === 'counter')) {
         refresh()
         show('contracts')
         sfx('cash')

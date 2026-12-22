@@ -5,7 +5,7 @@ import { drawNight } from './night.ts'
 import { drawTown } from './town.ts'
 import { drawDetails } from './details.ts'
 import { N, pos, makeWorld } from './world.ts'
-import { catalog, clamp, quote, type Kind, type State, type Stats, type Building } from './sim.ts'
+import { catalog, clamp, parkBuffer, quote, type Kind, type State, type Stats, type Building } from './sim.ts'
 import { point, car, diamond, drawTerrain } from './terrain.ts'
 import { drawScenery } from './village.ts'
 import { drawFacility } from './sprites.ts'
@@ -229,6 +229,8 @@ export class Scene {
         (g === 'meadow' || g === 'trees' || (mode === 'line' && g === 'road'))
       ) {
         diamond(c, x, y, 32, '', '#f8ffdb66')
+        if (mode === 'park' && !t.taken.has(i) && parkBuffer(t.taken, tile.x, tile.y) === 3)
+          diamond(c, x, y, 32, '#55f9bb70', '#edffbd')
         if (
           !t.taken.has(i) &&
           building &&
