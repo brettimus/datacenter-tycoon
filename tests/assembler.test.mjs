@@ -44,15 +44,15 @@ test('forward calls, shadowed branch labels and grouped local declarations', () 
 
 test('signed LEB128 boundaries and large function, type and index encodings', () => {
   const constants = [-2147483648, -8193, -8192, -65, -64, -1, 0, 63, 64, 8191, 8192, '0xffffffff']
-  const params = Array.from({length: 130}, (_, i) => '(param $p' + i + ' i32)')
-  const funcs = Array.from({length: 130}, (_, i) => '(func $f' + i + ')')
+  const params = Array.from({ length: 130 }, (_, i) => '(param $p' + i + ' i32)')
+  const funcs = Array.from({ length: 130 }, (_, i) => '(func $f' + i + ')')
   compare(`(module
     (global $big (mut i64) (i64.const -9223372036854775808))
     ${funcs.join('\n')}
     (func (export "test") ${params.join(' ')}
       (call $f129)
       (global.set $big (i64.const 0xffffffffffffffff))
-      ${constants.map(n => '(local.set $p129 (i32.const ' + n + '))').join('\n')}))`)
+      ${constants.map((n) => '(local.set $p129 (i32.const ' + n + '))').join('\n')}))`)
 })
 
 test('malformed or unsupported source fails before byte emission', () => {
@@ -74,7 +74,8 @@ test('malformed or unsupported source fails before byte emission', () => {
     ['(module (func (i32.const 4294967296)))', /out of range/],
     ['(module (func (i64.const -9223372036854775809)))', /out of range/],
     ['(module (func (if (i32.const 1) (else))))', /Invalid if/],
-  ]) assert.throws(() => assemble(source), error, source)
+  ])
+    assert.throws(() => assemble(source), error, source)
 })
 
 test('WebAssembly validation rejects a well-formed assignment of the wrong type', () => {

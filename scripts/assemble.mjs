@@ -16,7 +16,7 @@ const output = [
   '',
 ].join('\n')
 if (process.argv.includes('--check')) {
-  if (await readFile(target, 'utf8') !== output) {
+  if ((await readFile(target, 'utf8')) !== output) {
     throw new Error('Stale assembly output. Run node scripts/assemble.mjs')
   }
 } else {

@@ -2,8 +2,11 @@ import { car, line, point, type Ctx } from './terrain.ts'
 import type { State, Stats } from './sim.ts'
 import { pos } from './world.ts'
 
-const ink = '#263643', ivory = '#fff7de', amber = '#ffae29'
-const pavement = '#767d88', shade = '#2c374766'
+const ink = '#263643',
+  ivory = '#fff7de',
+  amber = '#ffae29'
+const pavement = '#767d88',
+  shade = '#2c374766'
 
 /** One unit is 1/16 of a tile. The origin is at the corner of the loading dock. */
 const x = (u: number, v: number) => 2 * (u - v)
@@ -12,13 +15,24 @@ function stripe(c: Ctx, u: number, v: number, a: number, b: number, color: strin
   line(c, x(u, v), y(u, v) - z, x(a, b), y(a, b) - z, color)
 }
 
-function box(c: Ctx, u: number, v: number, w: number, d: number, h: number,
-  top: string, left = top, right = top, z = 0) {
+function box(
+  c: Ctx,
+  u: number,
+  v: number,
+  w: number,
+  d: number,
+  h: number,
+  top: string,
+  left = top,
+  right = top,
+  z = 0,
+) {
   const centre = 2 * (w - d)
   for (let i = -2 * d; i < 2 * w; i++) {
-    const far = Math.floor(Math.abs(i + .5) / 2)
-    const near = w + d - Math.floor(Math.abs(i - centre + .5) / 2)
-    const px = x(u, v) + i, py = y(u, v) - z
+    const far = Math.floor(Math.abs(i + 0.5) / 2)
+    const near = w + d - Math.floor(Math.abs(i - centre + 0.5) / 2)
+    const px = x(u, v) + i,
+      py = y(u, v) - z
     c.fillStyle = top
     c.fillRect(px, py + far - h, 1, near - far)
     if (!h) continue
@@ -37,7 +51,8 @@ function fence(c: Ctx, u: number, v: number, du: number, dv: number) {
     stripe(c, u, v, u + du, v + dv, '#c6c7ae', z + 1)
   }
   for (let i = 0; i <= 4; i++) {
-    const a = u + du * i / 4, b = v + dv * i / 4
+    const a = u + (du * i) / 4,
+      b = v + (dv * i) / 4
     c.fillStyle = ink
     c.fillRect(x(a, b), y(a, b) - 7, 2, 8)
     c.fillStyle = '#9daab0'
@@ -46,7 +61,8 @@ function fence(c: Ctx, u: number, v: number, du: number, dv: number) {
 }
 
 function bollard(c: Ctx, u: number, v: number) {
-  const px = x(u, v), py = y(u, v)
+  const px = x(u, v),
+    py = y(u, v)
   c.fillStyle = shade
   c.fillRect(px, py, 5, 1)
   c.fillStyle = ink
@@ -70,7 +86,8 @@ function freight(c: Ctx) {
   stripe(c, 10, 15, 14, 15, amber, 11)
   stripe(c, 15, 12, 15, 14, '#6facc3', 10)
   for (const v of [4, 7, 14]) {
-    const px = x(15, v), py = y(15, v)
+    const px = x(15, v),
+      py = y(15, v)
     c.fillStyle = ink
     c.fillRect(px - 2, py - 3, 5, 4)
     c.fillRect(px - 1, py - 4, 3, 6)
@@ -99,8 +116,9 @@ function paint(mask: number) {
   const c = canvas.getContext('2d')!
   c.translate(74, 25)
   for (let j = 0; j < 6; j++) {
-    if (!(mask & 1 << j)) continue
-    const u = j % 3 * 16, v = j < 3 ? 0 : 16
+    if (!(mask & (1 << j))) continue
+    const u = (j % 3) * 16,
+      v = j < 3 ? 0 : 16
     box(c, u, v, 16, 16, 0, pavement)
     if (u === 0) {
       box(c, 0, v, 2, 16, 0, '#a0a799')
@@ -170,7 +188,8 @@ function paint(mask: number) {
     for (let v = 18; v <= 32; v += 5) stripe(c, 24, v, 24, v + 2, '#ffde82')
     stripe(c, 17, 29, 23, 29, ivory)
     // Raised gate arm beside the inbound lane
-    const px = x(16, 28), py = y(16, 28)
+    const px = x(16, 28),
+      py = y(16, 28)
     for (let i = 0; i < 12; i++) {
       c.fillStyle = ink
       c.fillRect(px + Math.floor(i / 3), py - 6 - i, 3, 1)
@@ -191,7 +210,7 @@ export function drawDetails(c: Ctx, _s: State, t: Stats, time: number): void {
   if (dock?.kind !== 'hall' || dock.x !== 23 || dock.y !== 25) return
   let mask = 0
   for (let i = 0; i < 6; i++) {
-    if (!t.taken.has(pos(23 + i % 3, i < 3 ? 27 : 28))) mask |= 1 << i
+    if (!t.taken.has(pos(23 + (i % 3), i < 3 ? 27 : 28))) mask |= 1 << i
   }
   if (!mask) return
   if (mask !== previous || !apron) {

@@ -9,7 +9,7 @@ function measure(fn, cells, width) {
   for (let batch = 0; batch < 9; batch++) {
     const start = performance.now()
     for (let i = 0; i < reps; i++) check += fn(cells, width)[0]
-    if (batch > 1) batches.push((performance.now() - start) * 1000 / reps)
+    if (batch > 1) batches.push(((performance.now() - start) * 1000) / reps)
   }
   assert.equal(check, reps * 9)
   return batches.sort((a, b) => a - b)[3]

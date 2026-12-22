@@ -54,7 +54,8 @@ async function measure({ samples, warmup, dense, overview }) {
 
   const budget = 1000 / 60
   const paints = []
-  let late = 0, previous
+  let late = 0,
+    previous
   for (let i = -warmup; i < samples; i++) {
     const timestamp = await new Promise(requestAnimationFrame)
     const begin = performance.now()
@@ -74,16 +75,17 @@ async function measure({ samples, warmup, dense, overview }) {
     structures: state.buildings.length,
     GPUs: stats.gpus,
     'mean ms': +(paints.reduce((a, b) => a + b) / samples).toFixed(2),
-    'p95 ms': +paints[Math.ceil(.95 * samples) - 1].toFixed(2),
-    '>16.67 ms': paints.filter(t => t > budget).length,
-    '>41 ms': paints.filter(t => t > 41).length,
+    'p95 ms': +paints[Math.ceil(0.95 * samples) - 1].toFixed(2),
+    '>16.67 ms': paints.filter((t) => t > budget).length,
+    '>41 ms': paints.filter((t) => t > 41).length,
     'rAF gaps >25 ms': late,
   }
 }
 
 const server = await createServer({
   root: fileURLToPath(new URL('../', import.meta.url)),
-  configFile: false, logLevel: 'error',
+  configFile: false,
+  logLevel: 'error',
   server: { host: '127.0.0.1', port: 5351, hmr: false, watch: null },
 })
 let browser
@@ -98,13 +100,16 @@ try {
     const viewport = test.phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }
     const page = await browser.newPage({ viewport, isMobile: !!test.phone, hasTouch: !!test.phone })
     // Avoid starting the app's own animation loop or touching an existing save.
-    await page.route(url, route => route.fulfill({
-      contentType: 'text/html',
-      body: '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
-        '<canvas style="position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated"></canvas>',
-    }))
+    await page.route(url, (route) =>
+      route.fulfill({
+        contentType: 'text/html',
+        body:
+          '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">' +
+          '<canvas style="position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated"></canvas>',
+      }),
+    )
     await page.goto(url)
-    results.push({ case: test.name, ...await page.evaluate(measure, { ...test, samples, warmup }) })
+    results.push({ case: test.name, ...(await page.evaluate(measure, { ...test, samples, warmup })) })
     await page.close()
   }
   console.table(results)
