@@ -1,6 +1,6 @@
 import { payment, closeRush, type Call, type Rush, type Receipt } from './rush.ts'
 import { projects, advanceResearch, risk, type Study } from './research.ts'
-import { N, pos, random, type Tile } from './world.ts'
+import { N, pos, lotTiles, lotIndex, random, type Tile } from './world.ts'
 import { connect } from './network.ts'
 import { events, clients } from './press.ts'
 
@@ -234,7 +234,16 @@ export function compute(s: State) {
       cells[i] =
         b.kind === 'grid' ? 2 : b.kind === 'substation' || b.kind === 'line' ? 1 : b.kind === 'park' ? 0 : 3
     })
+  const pad = s.actions.pad ? lotTiles(lotIndex(s.actions, 'playground')) : []
+  for (const i of pad) cells[i] = 3
   const live = connect(cells, N)
+  const padLive = pad.some((i) => live[i])
+  const modules = s.actions.modules || 0
+  const orbital = modules * 1500
+  const parking = s.actions.paved
+    ? lotTiles(lotIndex(s.actions, 'cemetery')).filter((i) => !taken.has(i)).length * 1000
+    : 0
+  const spaceCost = (pad.length ? 1500 : 0) + modules * 12000
   const online = (b: Building) =>
     b.kind === 'park' ||
     !!live[pos(b.x, b.y)] ||
@@ -266,6 +275,7 @@ export function compute(s: State) {
   const racks = halls + dense
   const boost = s.overdrive ? racks : 0
   const load =
+    (padLive ? 2 : 0) +
     6 * dense -
     5 * custom('efficient') +
     boost * 2 +
@@ -276,7 +286,8 @@ export function compute(s: State) {
     units('cooling') * (s.scenario === 1 ? 1000 : 2000) + (policy('liquid') ? units('cooling') * 1000 : 0)
   // Half-MW units and integral GPUs keep the numerator exact up to the final division.
   const cap = Math.min(1000 * racks, cooling) * (s.overdrive ? 1.25 : 1)
-  const gpus = Math.floor((load > available ? (cap * available) / load : cap) / 10) * 10
+  const groundGPUs = Math.floor((load > available ? (cap * available) / load : cap) / 10) * 10
+  const gpus = groundGPUs + orbital
   const idle = Math.min(gpus, s.defaults?.reduce((sum, d) => sum + d.qty, 0) || 0)
   const price =
     (policy('batch') ? 12 : 0) +
@@ -286,7 +297,7 @@ export function compute(s: State) {
   const upkeep = s.buildings.reduce((n, b) => n + catalog[b.kind][4] * b.level, 0) + 2500
   const interest = Math.round(s.debt * 0.012)
   const fine = policy('broker') ? 8 : 25
-  const heating = policy('loops') ? Math.floor(gpus * 1.2) : 0
+  const heating = policy('loops') ? Math.floor(groundGPUs * 1.2) : 0
   let free = gpus - idle,
     sales = 0,
     fines = 0
@@ -307,7 +318,8 @@ export function compute(s: State) {
   const rushCash = s.rush ? payment(s.rush, rushUnits === s.rush.qty) : 0
   const overtime = boost * 6000
   const spot = free * price,
-    net = spot + sales + heating + rushCash - overtime - fines - power - upkeep - interest
+    net =
+      spot + sales + heating + parking - spaceCost + rushCash - overtime - fines - power - upkeep - interest
   const committed = s.orders.reduce((n, o) => n + o.qty, 0)
   const offline = s.buildings.filter((b) => !online(b)).length
   const limit = policy('permit') ? 15 : 30
@@ -315,6 +327,11 @@ export function compute(s: State) {
   const buffer = s.buildings.reduce((n, b) => n + (b.kind === 'park' ? parkBuffer(taken, b.x, b.y) : 0), 0)
   const noise = Math.max(0, racks - 3 * custom('quiet') + wind - buffer - (policy('quiet') ? 6 : 2))
   return {
+    groundGPUs,
+    orbital,
+    padLive,
+    parking,
+    spaceCost,
     rushUnits,
     rushCash,
     overtime,
@@ -367,6 +384,10 @@ export function quote(s: State, t: Stats, world: Tile[], b: Building) {
   each(b, (i) => {
     const g = world[i].ground
     if (t.taken.has(i)) error = 'Space occupied'
+    else if (world[i].civic === 'cemetery' && s.actions.paved) return
+    else if (world[i].civic === 'cemetery') error = 'Cemetery • Open Projects to pave this lot.'
+    else if (world[i].civic === 'playground')
+      error = s.actions.pad ? 'Launchpad' : 'Playground • Open Projects for the launchpad.'
     else if (g === 'trees' && !s.cleared.includes(i)) cost += 1500
     else if (g !== 'meadow' && g !== 'trees' && !(kind === 'line' && g === 'road'))
       error =
@@ -538,6 +559,7 @@ export function resolve(s: State, i: number) {
   const e = events[s.event],
     c = e?.choices[i]
   if (!c) return ''
+  if (e.title === 'Plot 14' && i === 3) s.actions.paved = 1
   s.cash += c.cash || 0
   s.approval = clamp(s.approval + (c.approval || 0), 0, 100)
   s.quota = Math.max(4, s.quota + (c.grid || 0))
@@ -561,6 +583,7 @@ export const weather = ['Clear', 'Sun belt', 'High winds', 'Grid cuts']
 function drawEvent(s: State) {
   const allowed = (i: number) =>
     (!events[i].counties || events[i].counties!.includes(s.scenario)) &&
+    (events[i].title !== 'Plot 14' || !s.actions.paved) &&
     (events[i].title !== 'The Ladder Truck' || s.buildings.some((b) => b.kind === 'hall' && b.level >= 3))
   const seasonal = (i: number) => !events[i].months || events[i].months!.includes(s.month % 12)
   const scope = ['Local', 'Business', 'Federal'][s.month / 3 - 1]
@@ -578,6 +601,8 @@ function drawEvent(s: State) {
   s.agenda.splice(s.agenda.indexOf(s.event), 1)
 }
 function followUp(s: State, notices: string[]) {
+  if (s.actions.nextFlight === s.month && s.actions.modules < 3)
+    notices.push('Launchpad ready. Open Projects to send up another server module.')
   if (s.actions.cable === s.month) {
     s.quota = Math.max(4, s.quota - 2)
     notices.push('Trent borrowed two phases for his workshop. You lost 2 MW. He left the van.')
@@ -599,7 +624,7 @@ export function settle(s: State) {
   s.month++
   s.day = 1
   s.cash += t.net
-  s.earned += t.sales + t.spot + t.heating + Math.max(0, t.rushCash)
+  s.earned += t.parking + t.sales + t.spot + t.heating + Math.max(0, t.rushCash)
   s.fees += t.fines + Math.max(0, -t.rushCash)
   s.history.push({ net: t.net, cash: s.cash, gpus: t.gpus })
   if (s.history.length > 120) s.history.shift()

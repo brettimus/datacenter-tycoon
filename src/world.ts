@@ -1,7 +1,16 @@
 export const N = 54
 export const pos = (x: number, y: number) => y * N + x
 export type Terrain = 'meadow' | 'road' | 'bridge' | 'river' | 'field' | 'lot' | 'trees'
-export type Tile = { x: number; y: number; ground: Terrain; kind: string; size: number; seed: number }
+export type ParcelKind = 'cemetery' | 'playground'
+export type Tile = {
+  civic?: ParcelKind
+  x: number
+  y: number
+  ground: Terrain
+  kind: string
+  size: number
+  seed: number
+}
 export function random(i: number) {
   i = Math.imul(i ^ (i >>> 16), 0x7feb352d)
   i = Math.imul(i ^ (i >>> 15), 0x846ca68b)
@@ -101,7 +110,10 @@ function pellRiver(x: number, y: number) {
   return x >= bank && x <= bank + 1 + (y % 9 < 3 ? 1 : 0)
 }
 
-export function makeWorld(seed = 0) {
+export const lotIndex = (actions: Record<string, number>, kind: ParcelKind) =>
+  kind === 'cemetery' ? (actions.graveSite ?? pos(33, 30)) : (actions.padSite ?? pos(29, 23))
+export const lotTiles = (origin: number) => [origin, origin + 1, origin + N, origin + N + 1]
+export function makeWorld(seed = 0, actions: Record<string, number> = {}) {
   const tiles: Tile[] = []
   const rand = (n: number) => random(n + seed * 9787 + 7)
   const district = districts[seed] ?? districts[0]
@@ -263,6 +275,13 @@ export function makeWorld(seed = 0) {
       const local =
         iron && v > 0.25 ? 'pine' : dry && !near && v < 0.56 ? (v < 0.2 ? 'rock' : 'shrubs') : kind
       put(x, y, campus ? kind : local, 1, 'trees')
+    }
+  }
+  // The town reserves two plots. These are drawn separately so that the player
+  // can change their use without regenerating the underlying street map.
+  for (const kind of ['cemetery', 'playground'] as const) {
+    for (const i of lotTiles(lotIndex(actions, kind))) {
+      Object.assign(tiles[i], { civic: kind, ground: 'lot', kind: '', size: 1 })
     }
   }
   return tiles

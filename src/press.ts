@@ -88,6 +88,7 @@ export const events: {
       { label: "Go around the cemetery", cash: -40000, approval: 3, demand: 1, result: "The route adds two miles. The family of plot 14 inspects each one." },
       { label: "Drill underneath", cash: -12000, approval: -5, demand: 3, result: "Latency improves. The family of plot 14 retains counsel." },
       { label: "Use a radio link", cash: -8000, approval: 1, demand: -1, result: "It works except in fog. The cemetery is known for its fog." },
+      { label: "Pave over the cemetery", cash: -40000, approval: -14, result: "The town issues four parking permits. Plot 14 keeps its number. Each vacant plot earns $1,000 per month." },
     ],
   },
   {
