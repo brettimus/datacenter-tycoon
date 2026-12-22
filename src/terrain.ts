@@ -21,12 +21,17 @@ function road(c:Ctx,t:Tile,tiles:Tile[],x:number,y:number){
  const p=pos(t.x,t.y), a=roadAt(p-1)||roadAt(p+1), b=roadAt(p-N)||roadAt(p+N)
  const bridge=t.ground==='bridge'
  for(let i=-16;i<16;i++){
-   for(let j=-32;j<32;j++){
+   const w=32-2*Math.abs(i+.5)
+   let color='',start=-w
+   for(let j=-w;j<=w;j++){
      const dx=j+.5,dy=i+.5
-     if(Math.abs(dx)+2*Math.abs(dy)>32) continue
      const d=Math.min(a?Math.abs(dy-dx*.5):20,b?Math.abs(dy+dx*.5):20)
-     c.fillStyle=d<12?'#737982':d<13?'#505867':d<15?'#dad3b8':bridge?'#595368':'#afb18c'
-     c.fillRect(x+j,y+i,1,1)
+     const next=j===w?'':d<10?'#737982':d<12?'#696f79':d<13?'#505867':d<15?'#dad3b8':bridge?'#595368':'#afb18c'
+     if(next!==color){
+       if(color){c.fillStyle=color;c.fillRect(x+start,y+i,j-start,1)}
+       color=next
+       start=j
+     }
    }
  }
  if(!a||!b){
@@ -34,11 +39,22 @@ function road(c:Ctx,t:Tile,tiles:Tile[],x:number,y:number){
    for(let u=-12;u<16;u+=16)line(c,x+u,y+u*f/2,x+u+7,y+(u+7)*f/2,'#ffde82')
    for(const off of [-10,10]){
      line(c,x-16-off*f,y-8*f+off/2,x+15-off*f,y+7.5*f+off/2,'#c9c6b8')
+     if(!bridge){
+       const sign=Math.sign(off)
+       for(let j=-12;j<=12;j+=8){
+         const u=x+j-14*sign*f,v=y+j*f/2+7*sign
+         line(c,u,v,u-f*sign,v+.5*sign,'#b7b198')
+       }
+     }
    }
  }else{
-   for(const sign of [-1,1])for(let i=-6;i<=6;i+=3){
-     const x1=x+(10+i)*sign,y1=y+(10-i)*.5*sign
-     line(c,x1,y1,x1+3*sign,y1+1.5*sign,'#ebe5ce',2)
+   // Leave the center of the junction clear of the pedestrian crossings.
+   for(const sign of [-1,1])for(const f of [-1,1]){
+     for(let i=-8;i<=8;i+=4){
+       const u=x+sign*(12+i),v=y+sign*f*(12-i)/2
+       line(c,u,v,u+3*sign,v+1.5*sign*f,'#e6e2d2')
+       line(c,u,v+1,u+3*sign,v+1.5*sign*f+1,'#e6e2d2')
+     }
    }
  }
  if(bridge){
@@ -52,19 +68,76 @@ function road(c:Ctx,t:Tile,tiles:Tile[],x:number,y:number){
    }
  }
 }
+// Sample adjacent tile centers together. This gives each bend one rounded
+// shoreline instead of two independent strips of shallows crossing at the tip.
+function river(c:Ctx,tiles:Tile[]){
+ const water=Uint8Array.from(tiles,t=>Number(t.ground==='river'||t.ground==='bridge'))
+ const clamp=(v:number)=>Math.max(0,Math.min(N-1,v))
+ const wet=(x:number,y:number)=>water[pos(clamp(x),clamp(y))]
+ for(const t of tiles){
+   const {x:u,y:v}=t
+   const near=[wet(u-1,v-1),wet(u,v-1),wet(u+1,v-1),
+               wet(u-1,v),wet(u,v),wet(u+1,v),
+               wet(u-1,v+1),wet(u,v+1),wet(u+1,v+1)]
+   if(!near.includes(1))continue
+   const [x,y]=point(u,v)
+   const reeds:number[]=[]
+   for(let j=-16;j<16;j++){
+     const w=32-2*Math.abs(j+.5)
+     let run=0,color=''
+     for(let i=-w;i<=w;i++){
+       // Convert the pixel center to offsets along the two tile axes.
+       const a=(i+.5+2*j+1)/64,b=(2*j+1-i-.5)/64
+       const m=a<0?-1:1,n=b<0?-3:3
+       const h=Math.abs(a),k=Math.abs(b)
+       const front=near[4]*(1-h)+near[4+m]*h
+       const back=near[4+n]*(1-h)+near[4+n+m]*h
+       let depth=front*(1-k)+back*k
+       let next=''
+       if(depth>.35&&i<w){
+         const px=x+i,py=y+j
+         const hash=random(px+py*N*64)
+         const swell=Math.sin(px*.14+py*.07)+Math.sin(py*.3-px*.055)
+         depth+=.026*swell+.03*(hash-.5)
+         const slope=(1-k)*(near[4+m]-near[4])+k*(near[4+m+n]-near[4+n])
+         const far=m*slope+n*(back-front)/3>0
+         if(depth>.83)next='#409ccd'
+         else if(depth>.74+.025*swell)next='#48a9d2'
+         else if(depth>.65)next='#5bbdd3'
+         else if(depth>.59)next='#77d5d3'
+         else if(depth>.56)next=hash<.85?'#ceefd6':'#91dbd6'
+         else if(depth>.50)next='#e5c785'
+         else if(depth>.455){
+           next=far?'#a8824f':'#a9c35b'
+           if(hash<.055)reeds.push(px,py)
+         }
+       }
+       if(next!==color){
+         if(color){c.fillStyle=color;c.fillRect(x+run,y+j,i-run,1)}
+         color=next
+         run=i
+       }
+     }
+   }
+   for(let i=0;i<reeds.length;i+=2){
+     const x=reeds[i],y=reeds[i+1],h=2+(x+y)%3
+     c.fillStyle='#648e42';c.fillRect(x,y-h,1,h);c.fillRect(x+2,y-h+1,1,h)
+     c.fillStyle='#bed965';c.fillRect(x+1,y-h-1,1,h)
+   }
+   if(t.ground==='river')for(let i=0;i<9;i++){
+     c.fillStyle=i%2?'#6dc8da':'#348cc4'
+     c.fillRect(x+Math.round(random(t.seed+i)*24-12),y+Math.floor(random(t.seed-i)*14-7),i%4+2,1)
+   }
+ }
+}
 export function drawTerrain(tiles:Tile[]){
  const canvas=document.createElement('canvas')
  canvas.width=N*64
  canvas.height=N*32
  const c=canvas.getContext('2d')!
- const wet=(i:number)=>tiles[i]?.ground==='river'||tiles[i]?.ground==='bridge'
  for(const t of tiles){
    const [x,y]=point(t.x,t.y)
    const s=t.seed
-   if(t.ground==='river'||t.ground==='bridge'){
-     diamond(c,x,y,32,'#409ccd')
-     continue
-   }
    const field=t.ground==='field'
    const g=(Math.sin(t.x*.95+t.y*.35)+Math.sin(t.x*.2-t.y*1.25))*.5
    const color=['#8fc55e','#97c95f','#9aca60','#9dce64','#a2d168','#a6d268'][Math.max(0,Math.min(5,Math.round(2.6+g*1.6+random(s)*1.6-.8)))]
@@ -91,55 +164,65 @@ export function drawTerrain(tiles:Tile[]){
      }
    }
  }
- // The shallows follow the river edge. Draw them before the bridge decks.
- for(const t of tiles){
-   const [x,y]=point(t.x,t.y)
-   if(t.ground!=='river')continue
-   const p=pos(t.x,t.y)
-   for(const [delta,dx,dy] of [[-1,-1,-1],[1,1,1],[-N,1,-1],[N,-1,1]]){
-     if(wet(p+delta)) continue
-     for(let i=-1;i<34;i++){
-       const a=x+i*dx,b=y+Math.round((32-i)*dy/2)
-       const f=random(i+t.seed)
-       for(let j=10+Math.round(f*2);j>=0;j--){
-         c.fillStyle=j>9?'#4aabd2':j>6?'#5abdd1':j>4?'#76d6d3':j===4?'#cef0c6':j>1?'#e4c57e':dy<0?'#a78350':'#aec762'
-         c.fillRect(a,b-dy*j,2,1)
-       }
-       if(f<.18){
-         c.fillStyle='#6d9b40';c.fillRect(a,b-2,2,4);c.fillStyle='#b9da63';c.fillRect(a,b-3,1,3)
-       }
-     }
-   }
-   for(let i=0;i<9;i++){
-     c.fillStyle=i%2?'#6dc8da':'#348cc4'
-     c.fillRect(x+Math.round(random(t.seed+i)*24-12),y+Math.floor(random(t.seed-i)*14-7),i%4+2,1)
-   }
- }
+ river(c,tiles)
  for(const t of tiles)if(t.ground==='bridge'||t.ground==='road')road(c,t,tiles,...point(t.x,t.y))
  return canvas
 }
+const vehicles=new Map<string,HTMLCanvasElement>()
+function vehicle(hue:string,van:boolean){
+ const sprite=document.createElement('canvas')
+ sprite.width=26;sprite.height=24
+ const c=sprite.getContext('2d')!
+ c.translate(13,16)
+ const box=(x:number,y:number,w:number,h:number,color:string)=>{
+   c.fillStyle=color;c.fillRect(x,y,w,h)
+ }
+ const ink='#28303e',glass='#77b8c5'
+ // Draw the two visible sides and roof as one vertical strip per column.
+ function body(start:number,end:number,z:number,h:number,paint:string,top:string,front:string){
+   for(let x=start-3;x<=end+3;x++){
+     const near=Math.min(x+6,2*end-x),far=Math.max(x-6,2*start-x)
+     const edge=Math.floor(near/2)-z,roof=Math.floor(far/2)-z-h
+     box(x,roof,1,edge-roof+1,ink)
+     if(x===start-3||x===end+3)continue
+     box(x,roof+1,1,edge-h-roof,top)
+     box(x,edge-h+1,1,h-1,x<end-3?paint:front)
+   }
+ }
+ for(let x=-10;x<=11;x++){
+   const edge=Math.round(Math.min(x+6,16-x)/2)
+   box(x,edge-4,1,6,'#30304180')
+ }
+ body(-7,7,1,5,hue,hue,'#474e5a')
+ if(van){
+   body(-7,0,5,6,'#dedfd8','#fff8e0','#939da0')
+   line(c,-9,-8,-4,-6,hue)
+   body(0,5,5,4,glass,hue,'#41677d')
+   line(c,3,-6,7,-8,glass)
+ }else{
+   body(-5,4,5,4,'#598396',hue,'#3c6278')
+   line(c,-6,-8,-1,-6,glass)
+   line(c,2,-6,6,-8,glass)
+   box(-4,-7,1,3,ink)
+ }
+ for(const i of [-7,2]){
+   const h=Math.floor((i+6)/2)-2
+   box(i-2,h,5,3,ink);box(i-1,h-1,3,5,ink)
+   box(i-1,h,2,2,'#99a5b1')
+ }
+ box(-10,-6,2,2,'#ef4e34')
+ box(4,0,2,2,'#fff6b8');box(9,-2,2,2,'#fff6b8')
+ line(c,5,3,9,1,'#bcc2be')
+ return sprite
+}
 export function car(c:Ctx,x:number,y:number,d:number,hue:string,van:boolean){
- c.save();c.translate(x,y)
- if(d<0)c.scale(-1,1)
- const box=(a:number,b:number,w:number,h:number,color:string)=>{c.fillStyle=color;c.fillRect(a,b,w,h)}
- const ink='#303341'
- for(let i=-9;i<9;i++){
-  const h=Math.floor(i*.5)
-  box(i,h-3,2,7,'#31304360')
-  box(i,h-6,1,8,ink)
-  box(i,h-5,1,6,hue)
-  box(i,h-6,1,1,'#ffefcc')
-  if(i>=-7&&i<=3){
-    const j=van&&i<=-1?6:3
-    box(i,h-6-j,1,j+2,ink)
-    box(i,h-5-j,1,j,van&&i<=-1?'#e9e9dc':'#83cbd5')
-    box(i,h-6-j,2,2,van?'#fff8df':hue)
-  }
+ const key=hue+van
+ let sprite=vehicles.get(key)
+ if(!sprite){
+   sprite=vehicle(hue,van)
+   vehicles.set(key,sprite)
  }
- for(const i of [-6,5]){
-   const h=Math.round(i*.5)
-   box(i,h-1,4,4,ink); box(i+1,h,2,2,'#a5abba')
- }
- box(8,-1,2,2,'#fff6b8');box(-9,-7,1,2,'#f54439')
- c.restore()
+ if(d<0){
+   c.save();c.scale(-1,1);c.drawImage(sprite,-x-13,y-16);c.restore()
+ }else c.drawImage(sprite,x-13,y-16)
 }
