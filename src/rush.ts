@@ -15,7 +15,7 @@ export function ring(s: State, t: Stats) {
   const i = s.month === 0 ? 0 : 1 + Math.floor(s.month / 3)
   const client = (3 + 5 * i) % deals.length
   // Ask for some of the spot pool. A fully booked campus has to add a floor.
-  const share = 0.62 + random(s.seed + 730) * 0.36
+  const share = 0.44 + random(s.seed + 730) * 0.38
   const qty = i === 0 ? 500 : Math.max(500, Math.round((t.free * share) / 250) * 250)
   s.call = { client, qty }
   delete s.receipt
