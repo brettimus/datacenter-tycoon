@@ -11,7 +11,7 @@ const score = c => (c.cash ?? 0) + (c.approval ?? 0) * 4500 + (c.grid ?? 0) * 45
 
 export function runCampaign(scenario, seed, speculative = false) {
   const state = start(scenario, seed)
-  const world = makeWorld(seed)
+  const world = makeWorld(scenario)
   const target = scenarios[scenario].target / 1000
   if (!target) throw new Error('Free play has no deadline.')
   const reward = () => check(state, compute(state))

@@ -170,7 +170,7 @@ async function play(browser, { name, width, height, touch, cross }) {
   }
 }
 
-const browser = await chromium.launch()
+const browser = await chromium.launch({args: process.env.SMOKE_RESOLVE ? ['--host-resolver-rules=' + process.env.SMOKE_RESOLVE] : []})
 try {
   for (const device of devices) await play(browser, device)
 } finally {
