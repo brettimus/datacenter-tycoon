@@ -7,8 +7,11 @@ Install dependencies with `npm ci`. Install the test browser once with `npx play
 | Command | What it checks |
 | --- | --- |
 | `npm run check` | Tests, TypeScript and the production build |
-| `npm run test:browser` | A year of play at localhost port 5328, first with a mouse and then with emulated touch |
+| `npm run test:browser` | A year of play, rush jobs, wiring, refits and eight screen sizes at localhost port 5328 |
 | `SMOKE_SCREENSHOTS=/tmp/dct-shots node scripts/smoke.mjs https://dctycoon.boots.lol` | The public game and a set of visual checkpoints |
+| `node scripts/dispatch.mjs https://dctycoon.boots.lol` | Automatic wiring, undo, a rush rescue, a missed call and a hall refit on the public game |
+| `node scripts/onboarding.mjs https://dctycoon.boots.lol` | Guide buttons from the first hall through the first lab project at eight viewport sizes |
+| `npm run test:rush` | Seven dispatch strategies, three counties and 128 starting seeds |
 | `npm run test:balance` | Two bidding strategies on each of three maps, 128 seeds per combination |
 | `npm run bench:grid` | [Assembly versus JavaScript](network.md) |
 | `npm run bench:render` | [Canvas timing](performance.md) on opening and developed maps |
@@ -23,7 +26,7 @@ The cautious builder signs orders that fit and avoids the highest default risk. 
 
 | County | Cautious wins | Median month for cautious wins | Speculative wins |
 | --- | ---: | ---: | ---: |
-| Pell Junction | 128 / 128 | 24 | 62 / 128 |
+| Pell Junction | 128 / 128 | 24 | 58 / 128 |
 | Dry Fork | 128 / 128 | 24 | 7 / 128 |
 | Ironwood | 128 / 128 | 36 | 0 / 128 |
 
@@ -36,6 +39,22 @@ node --input-type=module -e "import {runCampaign} from './scripts/campaign.mjs';
 ```
 
 For human playtests, ask a new player to double capacity, connect a generator, sign an order, and explain what limits the next expansion. Record the first point of confusion and the time to the first successful delivery. After the vote, ask which decision they would change. Convert each reproducible fault into a test before changing the rules.
+
+## Rush playtests
+
+The January caller should offer a standard batch for 625 GPUs on an untouched campus. The double needs 1,250 GPUs. The opening site has 1,000. Try overdrive and verify the receipt. Repeat with a 500-GPU contract. Overdrive alone now falls short. The job card should offer a working expansion. Check the receipt after a reload and the ledger after the next call.
+
+`node scripts/rush-balance.mjs 128` compares seven strategies. For each accepted batch, the script also closes a copy of that month without the batch. It checks payment, lab and regular order priority, stamp counts and completion credit. The table shows results for starting seeds 0 through 127. Times are median months to win. The last column counts wins when the player promises double regardless of spare capacity.
+
+| County | Ignore calls | Boost only when profitable | Unconditional double wins |
+| --- | ---: | ---: | ---: |
+| Pell Junction | 24 | 12 | 115 / 128 |
+| Dry Fork | 24 | 24 | 125 / 128 |
+| Ironwood | 36 | 24 | 89 / 128 |
+
+The builder won all 128 seeds in each county under both timed strategies. This builder follows a fixed plan. It does not negotiate or buy hall kits. Compare results with a person playing without instructions. Ask which caller they remember, when they felt rushed and what made them turn down an offer.
+
+The outage test removes and replaces the same feeder around each quote. It previously tripled the number of credits in Ironwood. The quote now considers installed equipment at disconnected sites and the previous month’s output. With the current rules, 128 Ironwood runs earned 23 credits with the cut and 29 without it. Investigate if deliberately disconnecting the site becomes profitable.
 
 ## Publish manually
 
