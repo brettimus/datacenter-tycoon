@@ -1171,3 +1171,286 @@ dialog.more::after {
     height: 36px;
   }
 }
+
+.help {
+  font: 28px var(--pix);
+  color: var(--accent);
+}
+.metric small:after {
+  content: '';
+  display: inline-block;
+  vertical-align: middle;
+  border: 4px solid transparent;
+  border-top-color: #8399a7;
+  margin: 4px 0 0 6px;
+}
+.quest .bar,
+.summary {
+  width: 100%;
+  text-align: left;
+}
+.quest .goal {
+  padding: 9px 12px 12px;
+}
+.summary:hover strong {
+  color: #8e5013;
+}
+.instruction {
+  font-size: 14px;
+  line-height: 1.28;
+  margin: 7px 0 3px;
+}
+.count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+}
+.count b {
+  color: #23723e;
+}
+.goal .btn {
+  font-size: 14px;
+  padding: 8px 4px 10px;
+}
+.offices b.lab {
+  background: #247359;
+  border-color: #153e37;
+}
+.messages {
+  position: fixed;
+  right: var(--space);
+  top: calc(var(--bar) + var(--space) + 205px);
+  width: 178px;
+}
+.messages .alert,
+.messages .call {
+  position: static;
+  width: 100%;
+  font-size: 14px;
+}
+.messages .call {
+  display: flex;
+  gap: 7px;
+  padding: 9px 6px;
+  align-items: center;
+  text-align: left;
+  overflow: hidden;
+}
+.messages .call:hover {
+  background: #fffaf0;
+}
+.call .portrait {
+  width: 48px;
+  height: 48px;
+}
+.call small {
+  display: block;
+  color: #644f37;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+.call b {
+  display: block;
+  font: 22px/0.9 var(--pix);
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+.call.ringing {
+  background: var(--accent);
+  box-shadow:
+    inset 0 3px #ffeb8e,
+    inset 0 -3px #df973b,
+    var(--shadow);
+}
+@keyframes ring {
+  0%,
+  14%,
+  28% {
+    transform: rotate(-5deg);
+  }
+  7%,
+  21% {
+    transform: rotate(5deg);
+  }
+  35%,
+  100% {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ringing .portrait {
+    animation: ring 2.4s 4;
+  }
+}
+.btn.choice span.good {
+  color: #17562f;
+}
+.btn.choice span.bad {
+  color: #81271b;
+}
+.drive {
+  margin-top: 15px;
+}
+.drive p {
+  font-size: 14px;
+}
+.float {
+  position: fixed;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  color: #fff4ab;
+  text-shadow: 0px 2px var(--edge);
+  font: 26px var(--pix);
+  animation: floatUp 1.2s ease-out forwards;
+  white-space: nowrap;
+  filter: drop-shadow(1px 0 var(--edge)) drop-shadow(-1px 0 var(--edge)) drop-shadow(0 -1px var(--edge));
+}
+@keyframes floatUp {
+  0% {
+    translate: 0 12px;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    translate: 0 -36px;
+    opacity: 0;
+  }
+}
+@media (max-width: 1190px) {
+  .messages {
+    width: 165px;
+  }
+}
+@media (max-width: 900px) {
+  .metric small:after {
+    display: none;
+  }
+  .help {
+    display: none;
+  }
+}
+@media (max-width: 740px) {
+  aside {
+    width: min(205px, 55vw);
+  }
+  .quest .goal {
+    padding: 6px 9px 9px;
+  }
+  .goal .btn {
+    font-size: 12px;
+    margin-top: 6px;
+    padding: 7px 1px 9px;
+  }
+  .instruction {
+    font-size: 12px;
+    margin: 5px 0;
+  }
+  .count {
+    font-size: 10px;
+  }
+  .messages {
+    width: 122px;
+    top: calc(var(--bar) + var(--space) + 169px);
+  }
+  .messages .call {
+    padding: 5px 4px;
+    gap: 4px;
+  }
+  .call b {
+    font-size: 17px;
+  }
+  .call small {
+    font-size: 9px;
+  }
+  .call .portrait {
+    width: 32px;
+    height: 32px;
+  }
+  .messages .alert {
+    font-size: 11px;
+    padding: 6px;
+  }
+  .metric {
+    min-height: 42px;
+  }
+  .actions .square {
+    width: 38px;
+    height: 40px;
+  }
+  #toast {
+    top: calc(var(--bar) + 4px);
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  body:has(dialog[open]) #game > :not(header) {
+    visibility: hidden;
+  }
+}
+@media (max-width: 540px) {
+  .messages {
+    top: calc(var(--bar) + var(--space) + 200px);
+  }
+  .summary strong {
+    font-size: 22px;
+  }
+  .placing .view,
+  .placing .time {
+    visibility: hidden;
+  }
+  .placing .instruction {
+    display: none;
+  }
+  .hint {
+    bottom: 81px;
+  }
+  .btn.choice span {
+    font-size: 11px;
+  }
+  .float {
+    font-size: 21px;
+  }
+}
+@media (max-width: 580px) and (min-height: 720px) {
+  .hint {
+    bottom: 137px;
+  }
+  .placing .view,
+  .placing .time {
+    visibility: hidden;
+  }
+}
+@media (max-height: 719px) and (max-width: 740px) {
+  .instruction {
+    display: none;
+  }
+  .messages .alert {
+    margin-top: 4px;
+  }
+}
+@media (max-height: 610px) {
+  aside {
+    width: min(180px, 46vw);
+  }
+  .messages {
+    top: calc(var(--bar) + 58px);
+    width: 130px;
+  }
+  .call .portrait {
+    width: 30px;
+    height: 30px;
+  }
+  .messages .call {
+    padding: 5px;
+  }
+  .call b {
+    font-size: 17px;
+  }
+  .call small {
+    font-size: 10px;
+  }
+  .hint {
+    bottom: 72px;
+  }
+}

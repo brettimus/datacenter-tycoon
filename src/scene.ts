@@ -1,3 +1,6 @@
+import { drawKit } from './roof.ts'
+import { Effects } from './effects.ts'
+import { route } from './routing.ts'
 import { drawNight } from './night.ts'
 import { drawTown } from './town.ts'
 import { drawDetails } from './details.ts'
@@ -43,17 +46,40 @@ export class Scene {
   focus: Building | null = null
   night = false
   still = false
-  bursts: { x: number; y: number; at: number; size: number }[] = []
-  burst(b: Building) {
-    if (this.still) return
+  effects = new Effects()
+  marker?: Building
+  private cached?: { stats: Stats; site: Building; route: ReturnType<typeof route> }
+  connection(s: State, t: Stats, site: Building) {
+    const c = this.cached
+    if (c && c.stats === t && site.kind === c.site.kind && site.x === c.site.x && site.y === c.site.y)
+      return c.route
+    this.cached = { stats: t, site, route: route(s, t, this.world, site) }
+    return this.cached.route
+  }
+  onMarker(px: number, py: number) {
+    const b = this.marker
+    if (!b) return false
     const [x, y] = center(b)
-    this.bursts.push({ x, y, at: performance.now(), size: catalog[b.kind][2] })
+    return (
+      Math.abs((px * this.canvas.width) / innerWidth + this.left - x) +
+        2 * Math.abs((py * this.canvas.height) / innerHeight + this.top - y) <=
+      32 * catalog[b.kind][2]
+    )
+  }
+  frameSite(b: Building) {
+    const [x, y] = center(b)
+    const u = (x - this.left) * this.zoom,
+      v = (y - this.top) * this.zoom
+    if (u < 72 || u > innerWidth - 72 || v < Math.min(innerHeight * 0.44, 300) || v > innerHeight - 195)
+      this.jump(b)
   }
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
     this.home()
   }
   reset(s: State) {
+    this.effects.reset()
+    this.marker = undefined
     this.world = makeWorld(s.scenario)
     this.terrain = drawTerrain(this.world, s.scenario)
     this.sorted = this.world.slice().sort((a, b) => a.x + a.y - b.x - b.y)
@@ -144,14 +170,13 @@ export class Scene {
     let p = this.pointer
     const k = this.tool
     if (!p || k === 'select' || k === 'remove') return { list: [], error: '', cost: 0 }
-    if (k === 'hall' && s.rank === 0 && Math.abs(p.x - 21) + Math.abs(p.y - 23) === 1) {
-      const suggested = { kind: k, x: 21, y: 23, level: 1 } as const
-      if (
-        !quote(s, t, this.world, suggested).error &&
-        quote(s, t, this.world, { ...p, kind: k, level: 1 }).error
-      )
-        p = suggested
-    }
+    if (
+      this.marker &&
+      this.marker.kind === k &&
+      Math.abs(p.x - this.marker.x) + Math.abs(p.y - this.marker.y) === 1 &&
+      quote(s, t, this.world, { ...p, kind: k, level: 1 }).error
+    )
+      p = { x: this.marker.x, y: this.marker.y }
     const list =
       k === 'line' && this.wire
         ? run(this.wire, p).filter((b) => t.taken.get(pos(b.x, b.y))?.kind !== 'line')
@@ -280,6 +305,7 @@ export class Scene {
             diamond(c, x, y, 32 * size, col + '88', col)
           }
           drawFacility(c, b.kind, x, y, time, b.level, on, t.mask(b))
+          if (b.refit) drawKit(c, b, x, y, time, on)
           if (power && on && b.kind !== 'park') {
             diamond(c, x, y, 32 * size, '#faca2240', '#fff683')
           }
@@ -290,29 +316,12 @@ export class Scene {
     for (const o of scene) o.render()
     drawTown(c, s, t, time)
     if (this.night && !power) drawNight(c, s, t, this.world, this.left, this.top, time)
-    if (this.bursts.length) {
-      this.bursts = this.bursts.filter((v) => clock - v.at < 600)
-      for (const v of this.bursts) {
-        const age = Math.max(0, (clock - v.at) / 600)
-        for (let i = 0; i < 16; i++) {
-          const a = (i / 16) * Math.PI * 2
-          const radius = v.size * 20 + age * 10
-          const u = v.x + Math.round(Math.cos(a) * radius)
-          const d = v.y + Math.round(Math.sin(a) * radius * 0.5 - age * (10 + (i % 4) * 4))
-          const size = Math.ceil((1 - age) * 4)
-          c.fillStyle = ['#fff2b6', '#fbd569', '#eea841', '#fffae9'][i % 4]
-          c.fillRect(u, d, size, size)
-        }
-      }
-    }
-    if (
-      mode === 'hall' &&
-      s.rank === 0 &&
-      !quote(s, t, this.world, { kind: 'hall', x: 21, y: 23, level: 1 }).error
-    ) {
-      const [x, y] = point(21.5, 23.5)
-      diamond(c, x, y, 64, '#ffec716b', '#fffed2')
-      diamond(c, x, y, 62, '', '#ffc230')
+    if (!this.still) this.effects.draw(c, clock)
+    if (this.marker && (mode === 'select' || mode === this.marker.kind)) {
+      const [x, y] = center(this.marker)
+      const w = catalog[this.marker.kind][2] * 32
+      diamond(c, x, y, w, '#ffec716b', '#fffed2')
+      diamond(c, x, y, w - 2, '', '#ffc230')
       c.fillStyle = '#755b37'
       c.fillRect(x - 9, y - 4, 18, 8)
       c.fillRect(x - 4, y - 9, 8, 18)
@@ -330,6 +339,16 @@ export class Scene {
       c.fillStyle = 'white'
       c.fillRect(x - 1, y - 4, 2, 6)
       c.fillRect(x - 1, y + 3, 2, 2)
+    }
+    if (!error && list.length === 1 && mode !== 'line') {
+      const path = this.connection(s, t, list[0])
+      for (const pole of path.list) {
+        const [x, y] = center(pole)
+        diamond(c, x, y, 32, '#ffd44b7a', '#fff3b5')
+        c.globalAlpha = 0.6
+        drawFacility(c, 'line', x, y, time, 1, true, 0)
+        c.globalAlpha = 1
+      }
     }
     for (const b of list) {
       const [x, y] = center(b),
