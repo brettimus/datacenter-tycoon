@@ -1,3 +1,4 @@
+import {drawDetails} from './details.ts'
 import {N,pos,makeWorld} from './world.ts'
 import {catalog,clamp,quote,type Kind,type State,type Stats,type Building} from './sim.ts'
 import {point,car,diamond,drawTerrain} from './terrain.ts'
@@ -120,6 +121,7 @@ export class Scene{
    c.save()
    c.translate(-this.left,-this.top)
    c.drawImage(this.terrain,0,0)
+   drawDetails(c,s,t,time)
    const inside=(x:number,y:number)=>x>=this.left-76&&x<this.left+w+76&&y>=this.top-44&&y<this.top+h+128
    const mode=this.tool,building=mode!=='remove'&&mode!=='select'
    const power=this.layer==='power'
